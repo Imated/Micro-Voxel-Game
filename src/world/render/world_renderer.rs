@@ -8,6 +8,7 @@ use crate::world::render::brick::Brick;
 use crate::world::render::brick_pool::BrickPool;
 use crate::world::render::gpu_chunk::GpuChunk;
 use crate::world::{ChunkPos, WorldEvent};
+use glam::IVec3;
 use wgpu::{
     BindGroup, BindGroupDescriptor, BindGroupLayout, BindGroupLayoutDescriptor, ShaderStages,
 };
@@ -20,6 +21,7 @@ pub struct WorldRenderer {
     chunk_grid: Box<[GpuChunk]>,
     chunks: TypedArrayBuffer<GpuChunk>,
     window: TypedBuffer<[i32; 4]>,
+    center: ChunkPos,
     chunks_layout: BindGroupLayout,
     chunks_bind_group: BindGroup,
     is_dirty: bool,
@@ -66,6 +68,7 @@ impl WorldRenderer {
             context,
             thread_pool: ThreadPool::default(),
             is_dirty: true,
+            center: ChunkPos(IVec3::ZERO),
         }
     }
 
@@ -99,7 +102,7 @@ impl WorldRenderer {
     }
 
     pub fn update(&mut self) {
-        self.thread_pool.create_data_threads();
+        self.thread_pool.create_data_threads(self.center);
         let finished_chunks = self.thread_pool.poll_data_threads();
         for (&pos, bricks) in &finished_chunks {
             let slot = &mut self.chunk_grid[torodial_pos(pos)];

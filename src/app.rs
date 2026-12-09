@@ -143,21 +143,21 @@ impl App {
                 continue;
             }
 
-            let chunks_load = get_chunks_in_radius(current_chunk, loader.radius as i32);
-            let chunks_unload = get_chunks_in_radius(loader.previous_chunk, loader.radius as i32);
-            let mut total_chunks = chunks_load.difference(&chunks_unload).collect::<Vec<_>>();
-            total_chunks.sort_by_key(|&&pos| pos.0.distance_squared(current_chunk.0));
+            let load = get_chunks_in_radius(current_chunk, i32::from(loader.radius));
+            let unload = get_chunks_in_radius(loader.previous_chunk, i32::from(loader.radius));
 
-            for &pos in total_chunks {
+            for &pos in load.difference(&unload) {
                 self.world.load_chunk(pos);
             }
 
-            for &pos in chunks_unload.difference(&chunks_load) {
+            for &pos in unload.difference(&load) {
                 self.world.unload_chunk(pos);
             }
 
             loader.previous_chunk = current_chunk;
+            // TODO: set center ONLY for actual player
             self.world_renderer.set_center(current_chunk);
+            self.world.set_center(current_chunk);
         }
 
         let events = self.world.update();

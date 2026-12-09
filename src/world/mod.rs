@@ -1,10 +1,6 @@
 use crate::{util::thread::ThreadPool, world::chunk::Chunk};
 use glam::IVec3;
-use std::{
-    collections::HashMap,
-    mem,
-    sync::Arc,
-};
+use std::{collections::HashMap, mem, sync::Arc};
 
 pub mod chunk;
 pub mod render;
@@ -17,7 +13,7 @@ pub enum WorldEvent {
     ChunkUnloaded(ChunkPos),
 }
 
-#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+#[derive(Default, Debug, Copy, Clone, Hash, PartialEq, Eq)]
 pub struct ChunkPos(pub IVec3);
 
 #[derive(Default)]
@@ -26,6 +22,7 @@ pub struct World {
     thread_pool: ThreadPool<Chunk>,
     unloaded_events: Vec<WorldEvent>,
     is_dirty: bool,
+    center: ChunkPos,
 }
 
 impl World {
@@ -46,7 +43,7 @@ impl World {
     /// returns the chunks that were unloaded and finished loading since the last update,
     /// unloads first so a slot is cleared before it gets reused
     pub fn update(&mut self) -> Vec<WorldEvent> {
-        self.thread_pool.create_data_threads();
+        self.thread_pool.create_data_threads(self.center);
         let finished_chunks = self.thread_pool.poll_data_threads();
         self.is_dirty |= !finished_chunks.is_empty();
 
@@ -61,5 +58,9 @@ impl World {
             events.push(WorldEvent::ChunkLoaded { pos, chunk });
         }
         events
+    }
+
+    pub fn set_center(&mut self, center: ChunkPos) {
+        self.center = center;
     }
 }
