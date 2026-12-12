@@ -52,7 +52,7 @@ impl GuiRenderer {
 
     pub fn run(&mut self, frame: &mut Frame, profiler: &GpuProfiler, ui: impl FnMut(&mut Ui)) {
         let raw_input = self.state.take_egui_input(&self.window);
-        let full_output = self.state.egui_ctx().run_ui(raw_input, ui);
+        let mut full_output = self.state.egui_ctx().run_ui(raw_input, ui);
 
         let screen_descriptor = ScreenDescriptor {
             size_in_pixels: [
@@ -71,13 +71,11 @@ impl GuiRenderer {
         let tris = self
             .egui()
             .tessellate(full_output.shapes, full_output.pixels_per_point);
-        for (id, image_delta) in &full_output.textures_delta.set {
-            self.renderer.update_texture(
-                &self.context.device,
-                &self.context.queue,
-                *id,
-                image_delta,
-            );
+        for (id, image_deltas) in full_output.textures_delta.set.drain() {
+            for delta in image_deltas {
+                self.renderer
+                    .update_texture(&self.context.device, &self.context.queue, id, &delta);
+            }
         }
         self.renderer.update_buffers(
             &self.context.device,
@@ -111,8 +109,8 @@ impl GuiRenderer {
 
         self.renderer
             .render(&mut render_pass, &tris, &screen_descriptor);
-        for x in &full_output.textures_delta.free {
-            self.renderer.free_texture(x);
+        for x in full_output.textures_delta.free.drain() {
+            self.renderer.free_texture(&x);
         }
     }
 

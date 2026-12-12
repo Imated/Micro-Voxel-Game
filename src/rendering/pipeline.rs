@@ -1,9 +1,8 @@
 use anyhow::anyhow;
-use notify::{
-    EventKind, RecommendedWatcher, RecursiveMode,
-    event::{DataChange, ModifyKind},
+use notify::{Config, EventKindMask, RecommendedWatcher, RecursiveMode};
+use notify_debouncer_full::{
+    DebounceEventResult, Debouncer, NoCache, RecommendedCache, new_debouncer_opt,
 };
-use notify_debouncer_full::{DebounceEventResult, Debouncer, NoCache, new_debouncer};
 use std::{
     borrow::Cow,
     ops::Deref,
@@ -107,14 +106,14 @@ impl<P: Pipeline + Send + Sync + 'static> HotReloadPipeline<P> {
         let pipeline_handle = inner_pipeline.clone();
         let context_handle = context.clone();
         let path_handle = path.clone();
-        let mut debouncer = new_debouncer(
-            Duration::from_millis(500),
-            None,
+        let config = notify_debouncer_full::Config::default()
+            .with_notify_config(Config::default().with_event_kinds(EventKindMask::MODIFY_DATA))
+            .with_tick_rate(Duration::from_millis(500));
+        let mut debouncer = new_debouncer_opt(
+            config,
             move |res: DebounceEventResult| {
                 if let Ok(events) = res {
-                    for event in events.iter().filter(|e| {
-                        e.event.kind == EventKind::Modify(ModifyKind::Data(DataChange::Any))
-                    }) {
+                    for event in events {
                         if let Ok(mut guard) = pipeline_handle.lock() {
                             info!("Got notify event: {event:?}");
                             info!("File modified! Reloading...");
@@ -130,6 +129,7 @@ impl<P: Pipeline + Send + Sync + 'static> HotReloadPipeline<P> {
                     error!("Failed to notify pipeline for hot reload!");
                 }
             },
+            RecommendedCache::new(),
         )?;
 
         debouncer.watch(

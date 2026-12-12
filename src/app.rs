@@ -125,7 +125,7 @@ impl App {
         self.gui_renderer.egui().request_repaint();
         self.window.pre_present_notify();
         self.context.queue.submit([frame.encoder.finish()]);
-        frame.surface_texture.present();
+        self.context.queue.present(frame.surface_texture);
 
         self.debug_ui.end_frame(&self.context)?;
 

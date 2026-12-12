@@ -42,6 +42,7 @@ impl Display {
             alpha_mode: surface_caps.alpha_modes[0],
             view_formats: vec![surface_format.remove_srgb_suffix()],
             desired_maximum_frame_latency: 2,
+            color_space: wgpu::SurfaceColorSpace::Auto,
         };
 
         Ok(Self {
