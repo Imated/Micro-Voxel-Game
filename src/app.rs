@@ -19,7 +19,6 @@ use rapier3d::dynamics::RigidBodyBuilder;
 use rapier3d::geometry::ColliderBuilder;
 use std::num::NonZeroU32;
 use std::sync::Arc;
-use std::time::Duration;
 use winit::event::{ElementState, MouseButton, WindowEvent};
 use winit::keyboard::KeyCode;
 use winit::window::{CursorGrabMode, Fullscreen, Window};
@@ -118,14 +117,8 @@ impl App {
         })
     }
 
-    pub fn render(&mut self, delta_time: Duration) -> anyhow::Result<()> {
+    pub fn update(&mut self, delta_time: f32) {
         update_camera(&mut self.entity_world);
-        update_player_movement(
-            &mut self.entity_world,
-            &mut self.physics_world,
-            delta_time,
-            self.speed,
-        );
         update_chunks(
             &mut self.entity_world,
             &mut self.world,
@@ -136,8 +129,21 @@ impl App {
         self.world_renderer.update_world_events(&events);
         self.physics_world.update_world_events(&events);
         self.world_renderer.update();
-        self.physics_world.update(delta_time, self.world.center());
 
+        self.debug_ui.update(delta_time);
+    }
+
+    pub fn fixed_update(&mut self, fixed_delta_time: f32) {
+        update_player_movement(
+            &mut self.entity_world,
+            &mut self.physics_world.world,
+            fixed_delta_time,
+            self.speed,
+        );
+        self.physics_world.update(self.world.center());
+    }
+
+    pub fn render(&mut self) -> anyhow::Result<()> {
         // acquire frame and skip if smth happened and hope it works next frame
         let Some(mut frame) = self.display.acquire_frame() else {
             return Ok(());
@@ -151,12 +157,8 @@ impl App {
             self.debug_ui.profiler(),
         )?;
         self.blitter.blit(&mut frame, self.debug_ui.profiler())?;
-        self.debug_ui.draw(
-            &mut frame,
-            delta_time,
-            &mut self.gui_renderer,
-            &mut self.speed,
-        )?;
+        self.debug_ui
+            .draw(&mut frame, &mut self.gui_renderer, &mut self.speed)?;
 
         self.gui_renderer.egui().request_repaint();
         self.window.pre_present_notify();

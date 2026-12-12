@@ -1,11 +1,15 @@
 #![allow(clippy::missing_errors_doc)]
 #![allow(clippy::cast_possible_truncation)]
+#![allow(clippy::while_float)]
 use crate::AppRunner::Running;
 use crate::app::App;
+use crate::util::constants::FIXED_DELTA_TIME;
 use anyhow::Context;
 use glam::Vec2;
-use std::num::NonZeroU32;
+use rayon::ThreadPoolBuilder;
+use std::num::{NonZeroU32, NonZeroUsize};
 use std::sync::Arc;
+use std::thread::available_parallelism;
 use std::time::{Duration, Instant};
 use tracing::{Level, info};
 use tracing_subscriber::EnvFilter;
@@ -32,10 +36,10 @@ pub enum AppRunner {
     Uninitialized,
     Running {
         app: Box<App>,
-        frame_count: u64,
         window: Arc<Window>,
         delta_time: Duration,
         last_frame: Instant,
+        accumulator: f32,
     },
     Failed(anyhow::Error),
 }
@@ -46,7 +50,7 @@ impl AppRunner {
             event_loop
                 .create_window(
                     WindowAttributes::default()
-                        .with_title("ea")
+                        .with_title("Micro Voxels - R u s t")
                         .with_fullscreen(Some(Borderless(None)))
                         .with_inner_size(PhysicalSize::new(800, 600)),
                 )
@@ -55,10 +59,10 @@ impl AppRunner {
 
         Ok(Running {
             app: Box::new(App::new(window.clone()).context("Failed to launch app")?),
-            frame_count: 0,
             window,
             delta_time: Duration::ZERO,
             last_frame: Instant::now(),
+            accumulator: 0.0,
         })
     }
 
@@ -88,10 +92,10 @@ impl ApplicationHandler for AppRunner {
     ) {
         let Running {
             app,
-            frame_count,
             window,
             delta_time,
             last_frame,
+            accumulator,
         } = self
         else {
             return;
@@ -105,20 +109,18 @@ impl ApplicationHandler for AppRunner {
                 *delta_time = now - *last_frame;
                 *last_frame = now;
 
-                if let Err(err) = app.render(*delta_time).context("Failed to render frame") {
+                *accumulator += delta_time.as_secs_f32();
+                while *accumulator >= FIXED_DELTA_TIME {
+                    app.fixed_update(FIXED_DELTA_TIME);
+                    *accumulator -= FIXED_DELTA_TIME;
+                }
+                app.update(delta_time.as_secs_f32());
+
+                if let Err(err) = app.render().context("Failed to render frame") {
                     self.fail(event_loop, err);
                     return;
                 }
 
-                let threshold = (512.0 * (1.0 - delta_time.as_secs_f32())).max(5.0) as u64;
-                if *frame_count % threshold == 0 {
-                    window.set_title(&format!(
-                        "Micro Voxels - {:.1?} FPS",
-                        1.0 / delta_time.as_secs_f64()
-                    ));
-                }
-
-                *frame_count = (*frame_count).wrapping_add(1);
                 window.request_redraw();
             }
             WindowEvent::Resized(size) => {
@@ -171,6 +173,11 @@ fn main() -> anyhow::Result<()> {
         .with_env_filter(EnvFilter::from_default_env().add_directive(Level::INFO.into()))
         .init();
     info!("Starting app...");
+    // set rayon to leave some cores free so it dont lag as much
+    let threads = available_parallelism().map_or(4, NonZeroUsize::get);
+    ThreadPoolBuilder::new()
+        .num_threads(threads.saturating_sub(2).max(1))
+        .build_global()?;
     let event_loop = EventLoop::new()?;
     event_loop.run_app(&mut AppRunner::default())?;
 

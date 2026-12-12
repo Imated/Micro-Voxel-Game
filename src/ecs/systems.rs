@@ -1,23 +1,22 @@
-use std::{f32::consts::FRAC_PI_2, time::Duration};
+use std::f32::consts::FRAC_PI_2;
 
 use glam::{Vec2, Vec3Swizzles};
-use rapier3d::pipeline::QueryFilter;
+use rapier3d::pipeline::{PhysicsWorld, QueryFilter};
 
 use crate::{
     camera::Camera,
     ecs::components::{CharacterController, ChunkLoader, InputHandler, PhysicsBody, Transform},
-    physics::{PhysicsManager, PhysicsWorldExt},
+    physics::PhysicsWorldExt,
     util::get_chunks_in_radius,
     world::{ChunkPos, World, chunk::CHUNK_SIZE_IN_VOXELS, render::world_renderer::WorldRenderer},
 };
 
 pub fn update_player_movement(
     entity_world: &mut hecs::World,
-    physics_world: &mut PhysicsManager,
-    delta_time: Duration,
+    world: &mut PhysicsWorld,
+    delta_time: f32,
     speed: f32,
 ) {
-    let delta_time = delta_time.as_secs_f32();
     for (transform, input, physics_body, controller) in entity_world.query_mut::<(
         &mut Transform,
         &mut InputHandler,
@@ -33,7 +32,6 @@ pub fn update_player_movement(
 
         //controller.vertical_velocity += physics_world.world.gravity.y * delta_time;
 
-        let world = &mut physics_world.world;
         let collider = &world.colliders[physics_body.collider];
         let shape = &*collider.shared_shape().clone();
         let filter = QueryFilter::default().exclude_rigid_body(physics_body.body); // don't hit yourself

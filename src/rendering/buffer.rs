@@ -123,6 +123,24 @@ impl<T: Pod + Zeroable> TypedArrayBuffer<T> {
         }
     }
 
+    pub fn with_capacity_storage(context: RenderContext, capacity: usize) -> Self {
+        let capacity = capacity.next_power_of_two();
+        let inner = context.device.create_buffer(&BufferDescriptor {
+            label: Some(type_name::<T>()),
+            size: (capacity * size_of::<T>()) as u64,
+            usage: BufferUsages::STORAGE | BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+
+        Self {
+            inner,
+            buffer_type: BufferBindingType::Storage { read_only: true },
+            len: capacity,
+            _t: PhantomData,
+            context,
+        }
+    }
+
     #[must_use]
     pub const fn as_layout_entry(
         &self,
@@ -159,6 +177,19 @@ impl<T: Pod + Zeroable> TypedArrayBuffer<T> {
             .queue
             .write_buffer(&self.inner, 0, cast_slice(data));
         false
+    }
+
+    pub fn update_range(&self, start: usize, data: &[T]) {
+        self.context.queue.write_buffer(
+            &self.inner,
+            (start * size_of::<T>()) as u64,
+            cast_slice(data),
+        );
+    }
+
+    #[must_use]
+    pub const fn capacity(&self) -> usize {
+        self.len
     }
 
     fn create_buffer(context: &RenderContext, data: &[T], usage: BufferUsages) -> Buffer {

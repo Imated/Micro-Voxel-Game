@@ -24,6 +24,8 @@ pub struct DebugUI {
     vk_instance: ash::Instance,
     vram_stats: (u64, u64),
     vram_last_query: Instant,
+
+    delta_time: f32,
 }
 
 impl DebugUI {
@@ -64,25 +66,29 @@ impl DebugUI {
             vram_stats: (1, 1),
             vram_last_query: Instant::now(),
             vk_instance,
+            delta_time: 0.0,
         })
+    }
+
+    pub fn update(&mut self, delta_time: f32) {
+        self.delta_time = delta_time;
     }
 
     pub fn draw(
         &mut self,
         frame: &mut Frame,
-        delta_time: Duration,
         gui: &mut GuiRenderer,
         speed: &mut f32,
     ) -> anyhow::Result<()> {
         self.update_vram_stats()?;
-        self.render_gui(delta_time, frame, gui, speed);
+        self.render_gui(self.delta_time, frame, gui, speed);
         self.profiler.resolve_queries(&mut frame.encoder);
         Ok(())
     }
 
     fn render_gui(
         &self,
-        delta_time: Duration,
+        delta_time: f32,
         frame: &mut Frame,
         gui: &mut GuiRenderer,
         speed: &mut f32,
@@ -100,7 +106,7 @@ impl DebugUI {
                     let bar_width = 240.0;
 
                     ui.label(
-                        RichText::new(format!("FPS: {}", 1.0 / delta_time.as_secs_f32()))
+                        RichText::new(format!("FPS: {}", 1.0 / delta_time))
                             .heading()
                             .strong()
                             .monospace(),
@@ -112,13 +118,10 @@ impl DebugUI {
                             .monospace(),
                     );
                     ui.label(
-                        RichText::new(format!(
-                            "Frame time: {:?}ms",
-                            delta_time.as_secs_f32() * 1000.0
-                        ))
-                        .heading()
-                        .strong()
-                        .monospace(),
+                        RichText::new(format!("Frame time: {:?}ms", delta_time * 1000.0))
+                            .heading()
+                            .strong()
+                            .monospace(),
                     );
                     ui.separator();
 

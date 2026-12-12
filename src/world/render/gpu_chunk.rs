@@ -48,14 +48,14 @@ impl GpuChunk {
                     let mut occupancy = bitvec!(u32, Lsb0; 0; (BRICK_SIZE.x * BRICK_SIZE.y * BRICK_SIZE.z) as usize);
                     let mut any_solid = false;
 
-                    for vx in 0..BRICK_SIZE.x {
+                    for vz in 0..BRICK_SIZE.z {
                         for vy in 0..BRICK_SIZE.y {
-                            for vz in 0..BRICK_SIZE.z {
+                            for vx in 0..BRICK_SIZE.x {
                                 let chunk_x = (bx * BRICK_SIZE.x + vx) as usize;
                                 let chunk_y = (by * BRICK_SIZE.y + vy) as usize;
                                 let chunk_z = (bz * BRICK_SIZE.z + vz) as usize;
 
-                                let solid = chunk.voxels[chunk_x][chunk_y][chunk_z] != 0;
+                                let solid = chunk.get(chunk_x, chunk_y, chunk_z) != 0;
                                 any_solid |= solid;
                                 occupancy.set(flatten(vx, vy, vz, BRICK_SIZE) as usize, solid);
                             }

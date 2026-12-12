@@ -76,6 +76,9 @@ impl<V: Send + 'static> ThreadPool<ChunkPos, V> {
     // take some amount of chunk positions from the load queue and spawn threads for them
     pub fn create_data_threads(&mut self, center: ChunkPos) {
         let remaining_threads = MAX_TASKS_IN_FLIGHT.saturating_sub(self.pending_tasks.len());
+        if remaining_threads == 0 {
+            return;
+        }
         let mut positions: Vec<ChunkPos> = self
             .task_queue
             .keys()

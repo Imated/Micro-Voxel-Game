@@ -24,7 +24,7 @@ pub struct WorldRenderer {
     center: ChunkPos,
     chunks_layout: BindGroupLayout,
     chunks_bind_group: BindGroup,
-    is_dirty: bool,
+    dirty_slots: Vec<usize>,
 }
 
 impl WorldRenderer {
@@ -67,8 +67,8 @@ impl WorldRenderer {
             window,
             context,
             thread_pool: ThreadPool::default(),
-            is_dirty: true,
             center: ChunkPos(IVec3::ZERO),
+            dirty_slots: vec![],
         }
     }
 
@@ -88,8 +88,8 @@ impl WorldRenderer {
                 }
                 &WorldEvent::ChunkUnloaded(pos) => {
                     self.thread_pool.deque(pos);
-
-                    let slot = &mut self.chunk_grid[torodial_pos(pos)];
+                    let slot_index = torodial_pos(pos);
+                    let slot = &mut self.chunk_grid[slot_index];
                     for &brick in &slot.bricks {
                         if brick != Brick::EMPTY as u32 {
                             self.brick_pool.free(brick as usize);
@@ -97,7 +97,7 @@ impl WorldRenderer {
                     }
 
                     *slot = GpuChunk::default();
-                    self.is_dirty = true;
+                    self.dirty_slots.push(slot_index);
                 }
             }
         }
@@ -107,7 +107,8 @@ impl WorldRenderer {
         self.thread_pool.create_data_threads(self.center);
         let finished_chunks = self.thread_pool.poll_data_threads();
         for (&pos, bricks) in &finished_chunks {
-            let slot = &mut self.chunk_grid[torodial_pos(pos)];
+            let slot_index = torodial_pos(pos);
+            let slot = &mut self.chunk_grid[slot_index];
             for &brick in &slot.bricks {
                 if brick != Brick::EMPTY as u32 {
                     self.brick_pool.free(brick as usize);
@@ -115,11 +116,15 @@ impl WorldRenderer {
             }
 
             *slot = GpuChunk::from_bricks(bricks, &mut self.brick_pool);
+            self.dirty_slots.push(slot_index);
         }
-        self.is_dirty |= !finished_chunks.is_empty();
-        if self.is_dirty {
-            self.chunks.update(&self.chunk_grid);
-            self.is_dirty = false;
+
+        if !self.dirty_slots.is_empty() {
+            for slot in self.dirty_slots.drain(..) {
+                self.chunks
+                    .update_range(slot, &self.chunk_grid[slot..=slot]);
+            }
+            self.dirty_slots.clear();
         }
 
         if self.brick_pool.update() {

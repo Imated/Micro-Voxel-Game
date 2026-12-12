@@ -9,7 +9,7 @@ use crate::{
 pub struct BrickPool {
     pool: FreeList<Brick>,
     buffer: TypedArrayBuffer<Brick>,
-    is_dirty: bool,
+    dirty: Vec<usize>,
 }
 
 impl DerefMut for BrickPool {
@@ -31,41 +31,56 @@ impl BrickPool {
     pub fn new(context: &RenderContext) -> Self {
         let mut pool = FreeList::default();
         pool.push(Brick::default()); // index 0 always empty
-        let buffer = TypedArrayBuffer::new_storage(context.clone(), &pool);
+        let buffer = TypedArrayBuffer::with_capacity_storage(context.clone(), 1 << 20);
+        buffer.update_range(0, &pool);
 
         Self {
             pool,
             buffer,
-            is_dirty: false,
+            dirty: vec![],
         }
     }
 
     pub fn push(&mut self, data: Brick) -> usize {
-        self.is_dirty = true;
-        self.pool.push(data)
+        let index = self.pool.push(data);
+        self.dirty.push(index);
+        index
     }
 
     pub fn free(&mut self, index: usize) {
-        self.is_dirty = true;
         self.pool.free(index);
     }
 
     /// Returns if the update did smth, false if it wasnt dirty.
     pub fn update(&mut self) -> bool {
-        if !self.is_dirty {
+        if self.dirty.is_empty() {
             return false;
         }
-        self.is_dirty = false;
-        self.buffer.update(&self.pool)
-    }
+        if self.pool.len() > self.buffer.capacity() {
+            self.dirty.clear();
+            return self.buffer.update(&self.pool);
+        }
 
-    #[must_use]
-    pub const fn len(&self) -> usize {
-        self.pool.greatest_used_index() + 1
-    }
+        self.dirty.sort_unstable();
+        self.dirty.dedup();
 
-    #[must_use]
-    pub fn is_empty(&self) -> bool {
-        self.pool.reserved_slots().not_any()
+        let len = self.pool.len();
+        let mut i = 0;
+        while i < self.dirty.len() {
+            let start = self.dirty[i];
+            let mut end = start + 1;
+            i += 1;
+            while i < self.dirty.len() && self.dirty[i] == end {
+                end += 1;
+                i += 1;
+            }
+            let end = end.min(len);
+            if start < end {
+                self.buffer.update_range(start, &self.pool[start..end]);
+            }
+        }
+
+        self.dirty.clear();
+        false
     }
 }

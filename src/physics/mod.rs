@@ -3,7 +3,7 @@ use rapier3d::{
     geometry::{Collider, ColliderHandle},
     pipeline::{PhysicsWorld, QueryFilter, QueryPipelineMut},
 };
-use std::{collections::HashMap, sync::Arc, time::Duration};
+use std::{collections::HashMap, sync::Arc};
 
 use crate::{
     ecs::components::PhysicsBody,
@@ -34,7 +34,6 @@ impl PhysicsWorldExt for PhysicsWorld {
 
 pub struct PhysicsManager {
     pub world: PhysicsWorld,
-    accumulator: f32,
     collider_pool: ThreadPool<ChunkPos, Collider>,
     chunk_colliders: HashMap<ChunkPos, ColliderHandle>,
 }
@@ -46,7 +45,6 @@ impl PhysicsManager {
 
         Self {
             world,
-            accumulator: 0.0,
             collider_pool: ThreadPool::default(),
             chunk_colliders: HashMap::default(),
         }
@@ -70,7 +68,7 @@ impl PhysicsManager {
         }
     }
 
-    pub fn update(&mut self, delta_time: Duration, center: ChunkPos) {
+    pub fn update(&mut self, center: ChunkPos) {
         self.collider_pool.create_data_threads(center);
         for (pos, collider) in self.collider_pool.poll_data_threads() {
             let collider = Arc::unwrap_or_clone(collider);
@@ -80,12 +78,7 @@ impl PhysicsManager {
             }
         }
 
-        let dt = self.world.integration_parameters.dt;
-        self.accumulator += delta_time.as_secs_f32();
-        while self.accumulator >= dt {
-            self.world.step();
-            self.accumulator -= dt;
-        }
+        self.world.step();
     }
 
     pub fn add_body(

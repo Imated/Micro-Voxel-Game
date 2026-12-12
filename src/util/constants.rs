@@ -11,3 +11,5 @@ pub const CHUNK_SIZE: UVec3 = uvec3(8, 8, 8);
 /// how many voxels are in a brick
 pub const BRICK_SIZE: UVec3 = uvec3(8, 8, 8);
 pub const WORLD_SIZE_HALF: UVec3 = uvec3(WORLD_SIZE.x / 2, WORLD_SIZE.y / 2, WORLD_SIZE.z / 2);
+
+pub const FIXED_DELTA_TIME: f32 = 1.0 / 60.0;
