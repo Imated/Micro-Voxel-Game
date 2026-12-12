@@ -1,13 +1,12 @@
 use std::{f32::consts::FRAC_PI_2, time::Duration};
 
-use glam::{Vec2, Vec3, Vec3Swizzles};
+use glam::{Vec2, Vec3Swizzles};
 use rapier3d::pipeline::QueryFilter;
-use winit::keyboard::KeyCode;
 
 use crate::{
     camera::Camera,
     ecs::components::{CharacterController, ChunkLoader, InputHandler, PhysicsBody, Transform},
-    physics::PhysicsManager,
+    physics::{PhysicsManager, PhysicsWorldExt},
     util::get_chunks_in_radius,
     world::{ChunkPos, World, chunk::CHUNK_SIZE_IN_VOXELS, render::world_renderer::WorldRenderer},
 };
@@ -25,31 +24,12 @@ pub fn update_player_movement(
         &mut PhysicsBody,
         &mut CharacterController,
     )>() {
-        let direction = Vec2::new(
-            f32::from(
-                i8::from(
-                    input.is_key_down(KeyCode::KeyD) || input.is_key_down(KeyCode::ArrowRight),
-                ) - i8::from(
-                    input.is_key_down(KeyCode::KeyA) || input.is_key_down(KeyCode::ArrowLeft),
-                ),
-            ),
-            f32::from(
-                i8::from(input.is_key_down(KeyCode::KeyW) || input.is_key_down(KeyCode::ArrowUp))
-                    - i8::from(
-                        input.is_key_down(KeyCode::KeyS) || input.is_key_down(KeyCode::ArrowDown),
-                    ),
-            ),
-        )
-        .normalize_or_zero();
-        let rotation = transform.rotation_matrix();
-        let forward = -rotation.z_axis.truncate().with_y(0.0).normalize_or_zero();
-        let right = rotation.x_axis.truncate().with_y(0.0).normalize_or_zero();
-        let mut desired = (forward * direction.y + right * direction.x) * speed;
-        desired.y = f32::from(
-            i8::from(input.is_key_down(KeyCode::Space))
-                - i8::from(input.is_key_down(KeyCode::ShiftLeft)),
-        ) * speed;
-        desired *= delta_time;
+        let direction = input.movement();
+        let desired = (transform.forward() * direction.z
+            + transform.right() * direction.x
+            + transform.up() * direction.y)
+            * speed
+            * delta_time;
 
         //controller.vertical_velocity += physics_world.world.gravity.y * delta_time;
 
@@ -68,22 +48,13 @@ pub fn update_player_movement(
             |c| collisions.push(c),
         );
 
-        {
-            // resolve collisions
-            let mut qp = world.broad_phase.as_query_pipeline_mut(
-                world.narrow_phase.query_dispatcher(),
-                &mut world.bodies,
-                &mut world.colliders,
-                filter,
-            );
-            controller.controller.solve_character_collision_impulses(
-                delta_time,
-                &mut qp,
-                shape,
-                80.0,
-                &collisions,
-            );
-        }
+        controller.controller.solve_character_collision_impulses(
+            delta_time,
+            &mut world.query_pipeline_mut_with_filter(filter),
+            shape,
+            80.0,
+            &collisions,
+        );
 
         // actually move the rigid body and update transform
         let body = &mut world.bodies[physics_body.body];
@@ -122,7 +93,7 @@ pub fn update_camera(entity_world: &mut hecs::World) {
 pub fn update_chunks(
     entity_world: &mut hecs::World,
     world: &mut World,
-    world_renderer: &WorldRenderer,
+    world_renderer: &mut WorldRenderer,
 ) {
     for (transform, loader) in entity_world.query_mut::<(&Transform, &mut ChunkLoader)>() {
         let mut current_chunk = ChunkPos(

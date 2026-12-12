@@ -1,10 +1,6 @@
-use crate::{physics::PhysicsManager, util::thread::ThreadPool, world::chunk::Chunk};
+use crate::{util::thread::ThreadPool, world::chunk::Chunk};
 use glam::IVec3;
-use std::{
-    collections::HashMap,
-    mem,
-    sync::{Arc, Mutex},
-};
+use std::{collections::HashMap, mem, sync::Arc};
 
 pub mod chunk;
 pub mod render;
@@ -60,6 +56,11 @@ impl World {
             events.push(WorldEvent::ChunkLoaded { pos, chunk });
         }
         events
+    }
+
+    #[must_use]
+    pub const fn center(&self) -> ChunkPos {
+        self.center
     }
 
     pub const fn set_center(&mut self, center: ChunkPos) {

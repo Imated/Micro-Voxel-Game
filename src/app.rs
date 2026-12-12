@@ -10,15 +10,13 @@ use crate::rendering::gui::GuiRenderer;
 use crate::rendering::render_texture::RenderTexture;
 use crate::rendering::renderer::Renderer;
 use crate::util::constants::VOXELS_PER_METER;
-use crate::world::WorldEvent::{ChunkLoaded, ChunkUnloaded};
 use crate::world::chunk::CHUNK_SIZE_IN_VOXELS;
 use crate::world::render::world_renderer::WorldRenderer;
 use crate::world::{ChunkPos, World};
 use glam::{Vec2, Vec3, ivec3};
 use rapier3d::control::{CharacterAutostep, CharacterLength, KinematicCharacterController};
 use rapier3d::dynamics::RigidBodyBuilder;
-use rapier3d::geometry::{ColliderBuilder, ColliderHandle};
-use std::collections::HashMap;
+use rapier3d::geometry::ColliderBuilder;
 use std::num::NonZeroU32;
 use std::sync::Arc;
 use std::time::Duration;
@@ -87,8 +85,6 @@ impl App {
             ),
             CharacterController {
                 controller: KinematicCharacterController {
-                    up: Vec3::Y,
-                    offset: CharacterLength::Relative(0.01),
                     autostep: Some(CharacterAutostep {
                         max_height: CharacterLength::Relative(0.5),
                         min_width: CharacterLength::Relative(0.2),
@@ -96,7 +92,6 @@ impl App {
                     }),
                     max_slope_climb_angle: 45f32.to_radians(),
                     min_slope_slide_angle: 30f32.to_radians(),
-                    snap_to_ground: Some(CharacterLength::Relative(0.2)),
                     ..Default::default()
                 },
             },
@@ -134,14 +129,14 @@ impl App {
         update_chunks(
             &mut self.entity_world,
             &mut self.world,
-            &self.world_renderer,
+            &mut self.world_renderer,
         );
 
         let events = self.world.update();
         self.world_renderer.update_world_events(&events);
         self.physics_world.update_world_events(&events);
         self.world_renderer.update();
-        self.physics_world.update(delta_time);
+        self.physics_world.update(delta_time, self.world.center());
 
         // acquire frame and skip if smth happened and hope it works next frame
         let Some(mut frame) = self.display.acquire_frame() else {

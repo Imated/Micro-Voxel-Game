@@ -23,6 +23,28 @@ pub struct Transform {
 }
 
 impl Transform {
+    pub fn forward(&self) -> Vec3 {
+        -self
+            .rotation_matrix()
+            .z_axis
+            .truncate()
+            .with_y(0.0)
+            .normalize_or_zero()
+    }
+
+    pub fn right(&self) -> Vec3 {
+        self.rotation_matrix()
+            .x_axis
+            .truncate()
+            .with_y(0.0)
+            .normalize_or_zero()
+    }
+
+    #[allow(clippy::unused_self)]
+    pub const fn up(&self) -> Vec3 {
+        Vec3::Y
+    }
+
     #[must_use]
     pub fn rotation_matrix(&self) -> Mat4 {
         Mat4::from_rotation_y(self.rotation.y) * Mat4::from_rotation_x(self.rotation.x)
@@ -47,6 +69,27 @@ impl InputHandler {
     #[must_use]
     pub fn is_key_down(&self, key_code: KeyCode) -> bool {
         self.pressed_keys.contains(&key_code)
+    }
+
+    pub fn movement(&self) -> Vec3 {
+        let axis = |pos: bool, neg: bool| f32::from(i8::from(pos) - i8::from(neg));
+        let horizontal = Vec2::new(
+            axis(
+                self.is_key_down(KeyCode::KeyD) || self.is_key_down(KeyCode::ArrowRight),
+                self.is_key_down(KeyCode::KeyA) || self.is_key_down(KeyCode::ArrowLeft),
+            ),
+            axis(
+                self.is_key_down(KeyCode::KeyW) || self.is_key_down(KeyCode::ArrowUp),
+                self.is_key_down(KeyCode::KeyS) || self.is_key_down(KeyCode::ArrowDown),
+            ),
+        )
+        .normalize_or_zero();
+        let vertical = axis(
+            self.is_key_down(KeyCode::Space),
+            self.is_key_down(KeyCode::ShiftLeft),
+        );
+
+        Vec3::new(horizontal.x, vertical, horizontal.y)
     }
 }
 

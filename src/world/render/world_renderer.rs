@@ -72,7 +72,8 @@ impl WorldRenderer {
         }
     }
 
-    pub fn set_center(&self, center: ChunkPos) {
+    pub fn set_center(&mut self, center: ChunkPos) {
+        self.center = center;
         self.window.update(center.0.extend(0).to_array());
     }
 
