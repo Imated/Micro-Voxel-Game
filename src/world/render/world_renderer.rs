@@ -8,6 +8,7 @@ use crate::world::render::brick_pool::BrickPool;
 use crate::world::render::gpu_chunk::GpuChunk;
 use crate::world::{ChunkPos, WorldEvent};
 use glam::IVec3;
+use std::sync::Arc;
 use wgpu::{
     BindGroup, BindGroupDescriptor, BindGroupLayout, BindGroupLayoutDescriptor, ShaderStages,
 };
@@ -76,14 +77,15 @@ impl WorldRenderer {
     }
 
     // can get ts by packets if i do multiplayer
-    pub fn update_world_events(&mut self, events: Vec<WorldEvent>) {
+    pub fn update_world_events(&mut self, events: &[WorldEvent]) {
         for event in events {
             match event {
                 WorldEvent::ChunkLoaded { pos, chunk } => {
+                    let chunk = Arc::clone(chunk);
                     self.thread_pool
-                        .queue(pos, move |_| GpuChunk::build_bricks(&chunk));
+                        .queue(*pos, move |_| GpuChunk::build_bricks(&chunk));
                 }
-                WorldEvent::ChunkUnloaded(pos) => {
+                &WorldEvent::ChunkUnloaded(pos) => {
                     self.thread_pool.deque(pos);
 
                     let slot = &mut self.chunk_grid[torodial_pos(pos)];

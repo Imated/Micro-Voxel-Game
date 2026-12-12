@@ -131,7 +131,7 @@ fn flatten(coord: vec3<u32>, size: vec3<u32>) -> u32 {
 }
 
 fn grid_offset() -> vec3<f32> {
-    return vec3<f32>(WORLD_VOXELS / 2 - window.center.xyz * CHUNK_SIZE * BRICK_SIZE);
+    return vec3<f32>((WORLD_SIZE / 2 - window.center.xyz) * CHUNK_SIZE * BRICK_SIZE);
 }
 
 fn chunk_slot(cell: vec3<i32>) -> u32 {

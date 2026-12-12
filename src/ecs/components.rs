@@ -2,6 +2,9 @@ use std::collections::HashSet;
 
 use bytemuck::{Pod, Zeroable};
 use glam::{Mat4, Vec2, Vec3, Vec4};
+use rapier3d::{
+    control::KinematicCharacterController, dynamics::RigidBodyHandle, geometry::ColliderHandle,
+};
 use winit::keyboard::KeyCode;
 
 use crate::world::ChunkPos;
@@ -50,4 +53,15 @@ impl InputHandler {
 pub struct ChunkLoader {
     pub radius: u16,
     pub previous_chunk: ChunkPos,
+}
+
+#[derive(Debug)]
+pub struct PhysicsBody {
+    pub body: RigidBodyHandle,
+    pub collider: ColliderHandle,
+}
+
+#[derive(Debug)]
+pub struct CharacterController {
+    pub controller: KinematicCharacterController,
 }

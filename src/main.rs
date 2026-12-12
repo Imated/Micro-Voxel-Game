@@ -21,6 +21,7 @@ mod app;
 mod camera;
 mod debug_ui;
 mod ecs;
+mod physics;
 mod rendering;
 mod util;
 mod world;

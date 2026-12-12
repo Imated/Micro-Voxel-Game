@@ -13,12 +13,13 @@ egui = { version = "0.38.0", features = ["persistence", "default_fonts"] }
 egui-wgpu = { version = "0.38.0" }
 egui-winit = { version = "0.38.0" }
 fastnoise2 = "0.4.0"
-glam = { version = "0.34.3", features = ["bytemuck"] }
+glam = { version = "0.33.12", features = [ "bytemuck" ] }
 hecs = { version = "0.11.2", features = ["default"] }
 humanize-bytes = "1.0.6"
 notify = "9.0.0"
 notify-debouncer-full = "0.8.0"
 pollster = "1.0.3"
+rapier3d = { version = "0.36.1", features = ["bytemuck", "parallel"] }
 rayon = "1.12.0"
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "ansi"] }

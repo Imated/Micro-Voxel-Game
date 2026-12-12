@@ -1,18 +1,24 @@
 use crate::camera::Camera;
 use crate::debug_ui::DebugUI;
-use crate::ecs::components::{ChunkLoader, InputHandler, Transform};
-use crate::ecs::systems::{update_chunks, update_player};
+use crate::ecs::components::{CharacterController, ChunkLoader, InputHandler, Transform};
+use crate::ecs::systems::{update_camera, update_chunks, update_player_movement};
+use crate::physics::PhysicsManager;
 use crate::rendering::blit::Blitter;
 use crate::rendering::context::RenderContext;
 use crate::rendering::display::Display;
 use crate::rendering::gui::GuiRenderer;
 use crate::rendering::render_texture::RenderTexture;
 use crate::rendering::renderer::Renderer;
-use crate::util::constants::{BRICK_SIZE, CHUNK_SIZE, VOXELS_PER_METER, WORLD_SIZE};
+use crate::util::constants::VOXELS_PER_METER;
+use crate::world::WorldEvent::{ChunkLoaded, ChunkUnloaded};
 use crate::world::chunk::CHUNK_SIZE_IN_VOXELS;
 use crate::world::render::world_renderer::WorldRenderer;
 use crate::world::{ChunkPos, World};
 use glam::{Vec2, Vec3, ivec3};
+use rapier3d::control::{CharacterAutostep, CharacterLength, KinematicCharacterController};
+use rapier3d::dynamics::RigidBodyBuilder;
+use rapier3d::geometry::{ColliderBuilder, ColliderHandle};
+use std::collections::HashMap;
 use std::num::NonZeroU32;
 use std::sync::Arc;
 use std::time::Duration;
@@ -32,6 +38,7 @@ pub struct App {
     world_renderer: WorldRenderer,
     gui_renderer: GuiRenderer,
     debug_ui: DebugUI,
+    physics_world: PhysicsManager,
 
     speed: f32,
 }
@@ -45,9 +52,8 @@ impl App {
             window.inner_size().width,
             window.inner_size().height,
         );
-        let world_bottom = -((WORLD_SIZE.y * CHUNK_SIZE.y * BRICK_SIZE.y) as f32) / 2.0;
         let eye_height = 1.8 * VOXELS_PER_METER;
-        let start_y = world_bottom + CHUNK_SIZE_IN_VOXELS.y as f32 + eye_height;
+        let start_y = CHUNK_SIZE_IN_VOXELS.y as f32 + eye_height;
         let world = World::default();
         let camera = Camera::new(&context);
         let world_renderer = WorldRenderer::new(context.clone());
@@ -56,17 +62,43 @@ impl App {
         let gui_renderer =
             GuiRenderer::new(context.clone(), window.clone(), display.surface_format());
         let debug_ui = DebugUI::new(&context)?;
+
+        let mut physics_world = PhysicsManager::new();
+
         let mut entity_world = hecs::World::new();
+        let player_spawn_pos = Vec3::ZERO.with_y(start_y);
         entity_world.spawn((
             Transform {
-                position: Vec3::ZERO.with_y(start_y),
+                position: player_spawn_pos,
                 rotation: Vec3::ZERO,
             },
-            InputHandler::default(),
-            camera,
             ChunkLoader {
                 radius: 31,
                 previous_chunk: ChunkPos(ivec3(9999, 9999, 9999)),
+            },
+            InputHandler::default(),
+            camera,
+            physics_world.add_body(
+                RigidBodyBuilder::kinematic_position_based()
+                    .translation(player_spawn_pos)
+                    .lock_rotations()
+                    .build(),
+                ColliderBuilder::capsule_y(1.0 * VOXELS_PER_METER, 0.3 * VOXELS_PER_METER).build(),
+            ),
+            CharacterController {
+                controller: KinematicCharacterController {
+                    up: Vec3::Y,
+                    offset: CharacterLength::Relative(0.01),
+                    autostep: Some(CharacterAutostep {
+                        max_height: CharacterLength::Relative(0.5),
+                        min_width: CharacterLength::Relative(0.2),
+                        include_dynamic_bodies: false,
+                    }),
+                    max_slope_climb_angle: 45f32.to_radians(),
+                    min_slope_slide_angle: 30f32.to_radians(),
+                    snap_to_ground: Some(CharacterLength::Relative(0.2)),
+                    ..Default::default()
+                },
             },
         ));
 
@@ -87,11 +119,18 @@ impl App {
             speed: 3.0 * VOXELS_PER_METER,
             entity_world,
             debug_ui,
+            physics_world,
         })
     }
 
     pub fn render(&mut self, delta_time: Duration) -> anyhow::Result<()> {
-        update_player(&mut self.entity_world, delta_time, self.speed);
+        update_camera(&mut self.entity_world);
+        update_player_movement(
+            &mut self.entity_world,
+            &mut self.physics_world,
+            delta_time,
+            self.speed,
+        );
         update_chunks(
             &mut self.entity_world,
             &mut self.world,
@@ -99,8 +138,10 @@ impl App {
         );
 
         let events = self.world.update();
-        self.world_renderer.update_world_events(events);
+        self.world_renderer.update_world_events(&events);
+        self.physics_world.update_world_events(&events);
         self.world_renderer.update();
+        self.physics_world.update(delta_time);
 
         // acquire frame and skip if smth happened and hope it works next frame
         let Some(mut frame) = self.display.acquire_frame() else {

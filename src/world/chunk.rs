@@ -6,7 +6,8 @@ use fastnoise2::{
     SafeNode,
     generator::{Generator, simplex::Simplex},
 };
-use glam::USizeVec3;
+use glam::{IVec3, USizeVec3, Vec3};
+use rapier3d::geometry::{Collider, ColliderBuilder};
 
 pub const CHUNK_SIZE_IN_VOXELS: USizeVec3 = USizeVec3::new(
     (CHUNK_SIZE.x * BRICK_SIZE.x) as usize,
@@ -55,6 +56,35 @@ impl Chunk {
             }
         }
 
+        let mut out = Vec::new();
+        for (x, plane) in voxels.iter().enumerate() {
+            for (y, column) in plane.iter().enumerate() {
+                for (z, &voxel) in column.iter().enumerate() {
+                    if voxel != 0 {
+                        out.push(IVec3::new(x as i32, y as i32, z as i32));
+                    }
+                }
+            }
+        }
+
         Self { voxels }
+    }
+
+    pub fn build_collider(&self, pos: ChunkPos) -> Collider {
+        let mut solid = Vec::new();
+        for (x, plane) in self.voxels.iter().enumerate() {
+            for (y, column) in plane.iter().enumerate() {
+                for (z, &v) in column.iter().enumerate() {
+                    if v != 0 {
+                        solid.push(IVec3::new(x as i32, y as i32, z as i32));
+                    }
+                }
+            }
+        }
+
+        let origin = pos.0.as_vec3() * CHUNK_SIZE_IN_VOXELS.as_vec3();
+        ColliderBuilder::voxels(Vec3::splat(1.0), &solid)
+            .translation(origin)
+            .build()
     }
 }

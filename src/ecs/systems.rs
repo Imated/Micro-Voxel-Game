@@ -1,20 +1,30 @@
 use std::{f32::consts::FRAC_PI_2, time::Duration};
 
-use glam::{Vec2, Vec3Swizzles};
+use glam::{Vec2, Vec3, Vec3Swizzles};
+use rapier3d::pipeline::QueryFilter;
 use winit::keyboard::KeyCode;
 
 use crate::{
     camera::Camera,
-    ecs::components::{ChunkLoader, InputHandler, Transform},
+    ecs::components::{CharacterController, ChunkLoader, InputHandler, PhysicsBody, Transform},
+    physics::PhysicsManager,
     util::get_chunks_in_radius,
     world::{ChunkPos, World, chunk::CHUNK_SIZE_IN_VOXELS, render::world_renderer::WorldRenderer},
 };
 
-pub fn update_player(entity_world: &mut hecs::World, delta_time: Duration, speed: f32) {
-    const SENSITIVITY: f32 = 0.001;
-    for (transform, camera, input) in
-        entity_world.query_mut::<(&mut Transform, &mut Camera, &mut InputHandler)>()
-    {
+pub fn update_player_movement(
+    entity_world: &mut hecs::World,
+    physics_world: &mut PhysicsManager,
+    delta_time: Duration,
+    speed: f32,
+) {
+    let delta_time = delta_time.as_secs_f32();
+    for (transform, input, physics_body, controller) in entity_world.query_mut::<(
+        &mut Transform,
+        &mut InputHandler,
+        &mut PhysicsBody,
+        &mut CharacterController,
+    )>() {
         let direction = Vec2::new(
             f32::from(
                 i8::from(
@@ -31,19 +41,63 @@ pub fn update_player(entity_world: &mut hecs::World, delta_time: Duration, speed
             ),
         )
         .normalize_or_zero();
-
         let rotation = transform.rotation_matrix();
         let forward = -rotation.z_axis.truncate().with_y(0.0).normalize_or_zero();
         let right = rotation.x_axis.truncate().with_y(0.0).normalize_or_zero();
-        transform.position += forward * direction.y * speed * delta_time.as_secs_f32();
-        transform.position += right * direction.x * speed * delta_time.as_secs_f32();
-
-        transform.position.y = (f32::from(
+        let mut desired = (forward * direction.y + right * direction.x) * speed;
+        desired.y = f32::from(
             i8::from(input.is_key_down(KeyCode::Space))
                 - i8::from(input.is_key_down(KeyCode::ShiftLeft)),
-        ) * speed)
-            .mul_add(delta_time.as_secs_f32(), transform.position.y);
+        ) * speed;
+        desired *= delta_time;
 
+        //controller.vertical_velocity += physics_world.world.gravity.y * delta_time;
+
+        let world = &mut physics_world.world;
+        let collider = &world.colliders[physics_body.collider];
+        let shape = &*collider.shared_shape().clone();
+        let filter = QueryFilter::default().exclude_rigid_body(physics_body.body); // don't hit yourself
+
+        let mut collisions = vec![];
+        let movement = controller.controller.move_shape(
+            delta_time,
+            &world.query_pipeline_with_filter(filter),
+            shape,
+            collider.position(),
+            desired,
+            |c| collisions.push(c),
+        );
+
+        {
+            // resolve collisions
+            let mut qp = world.broad_phase.as_query_pipeline_mut(
+                world.narrow_phase.query_dispatcher(),
+                &mut world.bodies,
+                &mut world.colliders,
+                filter,
+            );
+            controller.controller.solve_character_collision_impulses(
+                delta_time,
+                &mut qp,
+                shape,
+                80.0,
+                &collisions,
+            );
+        }
+
+        // actually move the rigid body and update transform
+        let body = &mut world.bodies[physics_body.body];
+        let new_pos = body.translation() + movement.translation;
+        body.set_next_kinematic_translation(new_pos);
+        transform.position = new_pos;
+    }
+}
+
+pub fn update_camera(entity_world: &mut hecs::World) {
+    const SENSITIVITY: f32 = 0.001;
+    for (transform, camera, input) in
+        entity_world.query_mut::<(&mut Transform, &mut Camera, &mut InputHandler)>()
+    {
         transform.rotation.y = input
             .mouse_delta
             .x

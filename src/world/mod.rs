@@ -1,6 +1,10 @@
-use crate::{util::thread::ThreadPool, world::chunk::Chunk};
+use crate::{physics::PhysicsManager, util::thread::ThreadPool, world::chunk::Chunk};
 use glam::IVec3;
-use std::{collections::HashMap, mem, sync::Arc};
+use std::{
+    collections::HashMap,
+    mem,
+    sync::{Arc, Mutex},
+};
 
 pub mod chunk;
 pub mod render;
