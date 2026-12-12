@@ -20,7 +20,7 @@ use wgpu::{
     ShaderSource, TextureFormat, VertexState,
 };
 
-use crate::render_context::RenderContext;
+use crate::rendering::context::RenderContext;
 
 pub trait Pipeline {
     // Create default pipeline that MY game uses

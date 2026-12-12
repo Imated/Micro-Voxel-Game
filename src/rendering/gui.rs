@@ -1,7 +1,5 @@
 use std::sync::Arc;
 
-use crate::display::Frame;
-use crate::render_context::RenderContext;
 use egui::{Context, Ui};
 use egui_wgpu::{Renderer, RendererOptions, ScreenDescriptor};
 use egui_winit::EventResponse;
@@ -10,6 +8,8 @@ use wgpu::{
 };
 use wgpu_profiler::GpuProfiler;
 use winit::{event::WindowEvent, window::Window};
+
+use crate::rendering::{context::RenderContext, display::Frame};
 
 pub struct GuiRenderer {
     context: RenderContext,
@@ -50,7 +50,7 @@ impl GuiRenderer {
         self.state.on_window_event(&self.window, event)
     }
 
-    pub fn run(&mut self, frame: &mut Frame, profiler: &mut GpuProfiler, ui: impl FnMut(&mut Ui)) {
+    pub fn run(&mut self, frame: &mut Frame, profiler: &GpuProfiler, ui: impl FnMut(&mut Ui)) {
         let raw_input = self.state.take_egui_input(&self.window);
         let full_output = self.state.egui_ctx().run_ui(raw_input, ui);
 

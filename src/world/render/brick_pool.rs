@@ -1,7 +1,8 @@
 use std::ops::{Deref, DerefMut};
 
 use crate::{
-    array_buffer::TypedArrayBuffer, render_context::RenderContext, util::free_list::FreeList,
+    rendering::{buffer::TypedArrayBuffer, context::RenderContext},
+    util::free_list::FreeList,
     world::render::brick::Brick,
 };
 

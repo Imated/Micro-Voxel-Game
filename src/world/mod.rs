@@ -5,8 +5,6 @@ use std::{collections::HashMap, mem, sync::Arc};
 pub mod chunk;
 pub mod render;
 
-pub const MAX_DATA_THREADS: usize = 8;
-
 #[derive(Debug, Clone)]
 pub enum WorldEvent {
     ChunkLoaded { pos: ChunkPos, chunk: Arc<Chunk> },
@@ -19,7 +17,7 @@ pub struct ChunkPos(pub IVec3);
 #[derive(Default)]
 pub struct World {
     loaded_chunks: HashMap<ChunkPos, Arc<Chunk>>,
-    thread_pool: ThreadPool<Chunk>,
+    thread_pool: ThreadPool<ChunkPos, Chunk>,
     unloaded_events: Vec<WorldEvent>,
     is_dirty: bool,
     center: ChunkPos,
@@ -60,7 +58,7 @@ impl World {
         events
     }
 
-    pub fn set_center(&mut self, center: ChunkPos) {
+    pub const fn set_center(&mut self, center: ChunkPos) {
         self.center = center;
     }
 }

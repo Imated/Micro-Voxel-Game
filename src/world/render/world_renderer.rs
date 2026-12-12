@@ -1,6 +1,5 @@
-use crate::array_buffer::TypedArrayBuffer;
-use crate::buffer::TypedBuffer;
-use crate::render_context::RenderContext;
+use crate::rendering::buffer::{TypedArrayBuffer, TypedBuffer};
+use crate::rendering::context::RenderContext;
 use crate::util::constants::WORLD_SIZE;
 use crate::util::thread::ThreadPool;
 use crate::util::torodial_pos;
@@ -15,7 +14,7 @@ use wgpu::{
 
 pub struct WorldRenderer {
     context: RenderContext,
-    thread_pool: ThreadPool<Vec<(usize, Brick)>>,
+    thread_pool: ThreadPool<ChunkPos, Vec<(usize, Brick)>>,
 
     pub brick_pool: BrickPool,
     chunk_grid: Box<[GpuChunk]>,

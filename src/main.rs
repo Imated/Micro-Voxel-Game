@@ -2,7 +2,7 @@
 #![allow(clippy::cast_possible_truncation)]
 use crate::AppRunner::Running;
 use crate::app::App;
-use crate::util::ResultExt;
+use anyhow::Context;
 use glam::Vec2;
 use std::num::NonZeroU32;
 use std::sync::Arc;
@@ -18,17 +18,12 @@ use winit::window::Fullscreen::Borderless;
 use winit::window::{Window, WindowAttributes, WindowId};
 
 mod app;
-pub mod array_buffer;
-mod blit;
-pub mod buffer;
-pub mod camera;
-pub mod display;
-pub mod ecs;
-pub mod gui_renderer;
-pub mod render_context;
-pub mod renderer;
-pub mod util;
-pub mod world;
+mod camera;
+mod debug_ui;
+mod ecs;
+mod rendering;
+mod util;
+mod world;
 
 #[derive(Default)]
 pub enum AppRunner {
@@ -41,10 +36,11 @@ pub enum AppRunner {
         delta_time: Duration,
         last_frame: Instant,
     },
+    Failed(anyhow::Error),
 }
 
-impl ApplicationHandler for AppRunner {
-    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+impl AppRunner {
+    fn init(event_loop: &ActiveEventLoop) -> anyhow::Result<Self> {
         let window = Arc::new(
             event_loop
                 .create_window(
@@ -53,16 +49,34 @@ impl ApplicationHandler for AppRunner {
                         .with_fullscreen(Some(Borderless(None)))
                         .with_inner_size(PhysicalSize::new(800, 600)),
                 )
-                .unwrap_or_abort("Failed to create window"),
+                .context("Failed to create window")?,
         );
 
-        *self = Running {
-            app: Box::new(App::new(window.clone()).unwrap_or_abort("Failed to launch app")),
+        Ok(Running {
+            app: Box::new(App::new(window.clone()).context("Failed to launch app")?),
             frame_count: 0,
             window,
             delta_time: Duration::ZERO,
             last_frame: Instant::now(),
-        };
+        })
+    }
+
+    fn fail(&mut self, event_loop: &ActiveEventLoop, err: anyhow::Error) {
+        *self = Self::Failed(err);
+        event_loop.exit();
+    }
+}
+
+impl ApplicationHandler for AppRunner {
+    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        if !matches!(self, Self::Uninitialized) {
+            return;
+        }
+
+        match Self::init(event_loop) {
+            Ok(running) => *self = running,
+            Err(err) => self.fail(event_loop, err),
+        }
     }
 
     fn window_event(
@@ -90,8 +104,11 @@ impl ApplicationHandler for AppRunner {
                 *delta_time = now - *last_frame;
                 *last_frame = now;
 
-                app.render(*delta_time)
-                    .unwrap_or_abort("Failed to render frame!");
+                if let Err(err) = app.render(*delta_time).context("Failed to render frame") {
+                    self.fail(event_loop, err);
+                    return;
+                }
+
                 let threshold = (512.0 * (1.0 - delta_time.as_secs_f32())).max(5.0) as u64;
                 if *frame_count % threshold == 0 {
                     window.set_title(&format!(

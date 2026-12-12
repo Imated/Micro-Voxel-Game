@@ -1,56 +1,18 @@
+use crate::camera::Camera;
 use crate::camera::player_camera_binding;
-use crate::display::Frame;
-use crate::render_context::RenderContext;
+use crate::rendering::context::RenderContext;
+use crate::rendering::display::Frame;
+use crate::rendering::pipeline::HotReloadPipeline;
+use crate::rendering::render_texture::RenderTexture;
 use crate::world::render::world_renderer::WorldRenderer;
-use crate::{camera::Camera, util::pipeline::HotReloadPipeline};
 use anyhow::Context;
 use wgpu::{
     BindGroup, BindGroupDescriptor, BindGroupEntry, BindGroupLayout, BindGroupLayoutDescriptor,
     BindGroupLayoutEntry, BindingResource, BindingType, ComputePassDescriptor, ComputePipeline,
-    Extent3d, PipelineLayoutDescriptor, ShaderStages, StorageTextureAccess, Texture,
-    TextureDescriptor, TextureDimension, TextureFormat, TextureUsages, TextureView,
-    TextureViewDescriptor, TextureViewDimension,
+    PipelineLayoutDescriptor, ShaderStages, StorageTextureAccess, TextureView,
+    TextureViewDimension,
 };
 use wgpu_profiler::GpuProfiler;
-
-pub struct RenderTexture {
-    pub output: Texture,
-    pub output_view: TextureView,
-    pub width: u32,
-    pub height: u32,
-}
-
-impl RenderTexture {
-    pub const FORMAT: TextureFormat = TextureFormat::Rgba16Float;
-}
-
-impl RenderTexture {
-    #[must_use]
-    pub fn new(context: &RenderContext, width: u32, height: u32) -> Self {
-        let output = context.device.create_texture(&TextureDescriptor {
-            label: Some("Output Texture"),
-            size: Extent3d {
-                width,
-                height,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: TextureDimension::D2,
-            format: Self::FORMAT,
-            usage: TextureUsages::STORAGE_BINDING | TextureUsages::TEXTURE_BINDING,
-            view_formats: &[],
-        });
-        let output_view = output.create_view(&TextureViewDescriptor::default());
-
-        Self {
-            output,
-            output_view,
-            width,
-            height,
-        }
-    }
-}
 
 pub struct Renderer {
     context: RenderContext,

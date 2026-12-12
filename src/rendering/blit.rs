@@ -1,6 +1,3 @@
-use crate::render_context::RenderContext;
-use crate::renderer::RenderTexture;
-use crate::{display::Frame, util::pipeline::HotReloadPipeline};
 use wgpu::{
     BindGroup, BindGroupDescriptor, BindGroupEntry, BindGroupLayout, BindGroupLayoutDescriptor,
     BindGroupLayoutEntry, BindingResource, BindingType, FilterMode, LoadOp, LoadOpDontCare,
@@ -9,6 +6,11 @@ use wgpu::{
     TextureSampleType, TextureView, TextureViewDimension,
 };
 use wgpu_profiler::GpuProfiler;
+
+use crate::rendering::{
+    context::RenderContext, display::Frame, pipeline::HotReloadPipeline,
+    render_texture::RenderTexture,
+};
 
 pub struct Blitter {
     context: RenderContext,

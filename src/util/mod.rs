@@ -9,7 +9,6 @@ use crate::{
 
 pub mod constants;
 pub mod free_list;
-pub mod pipeline;
 pub mod thread;
 
 #[must_use]

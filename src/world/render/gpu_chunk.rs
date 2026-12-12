@@ -38,10 +38,6 @@ impl Default for GpuChunk {
 }
 
 impl GpuChunk {
-    pub fn new(chunk: &Arc<Chunk>, brick_pool: &mut BrickPool) -> Self {
-        Self::from_bricks(&Self::build_bricks(chunk), brick_pool)
-    }
-
     #[must_use]
     pub fn build_bricks(chunk: &Arc<Chunk>) -> Vec<(usize, Brick)> {
         let mut bricks = Vec::new();

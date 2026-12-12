@@ -1,4 +1,4 @@
-use crate::render_context::RenderContext;
+use crate::rendering::context::RenderContext;
 use std::num::NonZeroU32;
 use std::sync::Arc;
 use tracing::warn;
