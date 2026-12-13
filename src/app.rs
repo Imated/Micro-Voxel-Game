@@ -3,6 +3,7 @@ use crate::debug_ui::DebugUI;
 use crate::ecs::components::{CharacterController, ChunkLoader, InputHandler, Transform};
 use crate::ecs::systems::{update_camera, update_chunks, update_player_movement};
 use crate::physics::PhysicsManager;
+use crate::rendering::atlas::Atlas;
 use crate::rendering::blit::Blitter;
 use crate::rendering::context::RenderContext;
 use crate::rendering::display::Display;
@@ -36,6 +37,7 @@ pub struct App {
     gui_renderer: GuiRenderer,
     debug_ui: DebugUI,
     physics_world: PhysicsManager,
+    atlas: Atlas,
 
     speed: f32,
 }
@@ -54,7 +56,8 @@ impl App {
         let world = World::default();
         let camera = Camera::new(&context);
         let world_renderer = WorldRenderer::new(context.clone());
-        let renderer = Renderer::new(context.clone(), &output, &camera, &world_renderer)?;
+        let atlas = Atlas::new(&context)?;
+        let renderer = Renderer::new(context.clone(), &output, &camera, &world_renderer, &atlas)?;
         let blitter = Blitter::new(context.clone(), &output)?;
         let gui_renderer =
             GuiRenderer::new(context.clone(), window.clone(), display.surface_format());
@@ -114,6 +117,7 @@ impl App {
             entity_world,
             debug_ui,
             physics_world,
+            atlas,
         })
     }
 
@@ -154,6 +158,7 @@ impl App {
             &self.output,
             &self.entity_world,
             &self.world_renderer,
+            &self.atlas,
             self.debug_ui.profiler(),
         )?;
         self.blitter.blit(&mut frame, self.debug_ui.profiler())?;

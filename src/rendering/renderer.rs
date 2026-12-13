@@ -1,5 +1,6 @@
 use crate::camera::Camera;
 use crate::camera::player_camera_binding;
+use crate::rendering::atlas::Atlas;
 use crate::rendering::context::RenderContext;
 use crate::rendering::display::Frame;
 use crate::rendering::pipeline::HotReloadPipeline;
@@ -27,6 +28,7 @@ impl Renderer {
         output: &RenderTexture,
         camera: &Camera,
         world_renderer: &WorldRenderer,
+        atlas: &Atlas,
     ) -> anyhow::Result<Self> {
         let bind_group_layout =
             context
@@ -53,6 +55,7 @@ impl Renderer {
                 bind_group_layouts: &[
                     Some(world_renderer.layout()),
                     Some(&camera.get_layout()),
+                    Some(atlas.layout()),
                     Some(&bind_group_layout),
                 ],
                 immediate_size: 0,
@@ -78,6 +81,7 @@ impl Renderer {
         output: &RenderTexture,
         entity_world: &hecs::World,
         world_renderer: &WorldRenderer,
+        atlas: &Atlas,
         profiler: &GpuProfiler,
     ) -> anyhow::Result<()> {
         let mut compute_pass = frame.encoder.begin_compute_pass(&ComputePassDescriptor {
@@ -93,7 +97,8 @@ impl Renderer {
             &player_camera_binding(entity_world).context("No player exists :c")?,
             &[],
         );
-        compute_pass.set_bind_group(2, &self.bind_group, &[]);
+        compute_pass.set_bind_group(2, atlas.bind_group(), &[]);
+        compute_pass.set_bind_group(3, &self.bind_group, &[]);
         compute_pass.dispatch_workgroups(output.width.div_ceil(16), output.height.div_ceil(16), 1);
 
         Ok(())

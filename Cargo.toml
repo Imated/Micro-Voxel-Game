@@ -16,6 +16,7 @@ fastnoise2 = "0.4.0"
 glam = { version = "0.33.12", features = [ "bytemuck" ] }
 hecs = { version = "0.11.2", features = ["default"] }
 humanize-bytes = "1.0.6"
+image = { version = "0.25.10", features = ["png"] }
 notify = "9.0.0"
 notify-debouncer-full = "0.8.0"
 pollster = "1.0.3"

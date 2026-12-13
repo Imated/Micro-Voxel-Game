@@ -71,7 +71,8 @@ struct HitInfo {
     hit_normal: vec3<f32>,
     t: f32,
     front_face: bool,
-    voxel: vec3<i32>
+    voxel: vec3<i32>,
+    voxel_index: u32,
 }
 
 struct Camera {
@@ -113,10 +114,8 @@ const SUN_ANGULAR_RADIUS: f32 = 0.0093;
 
 @group(0) @binding(0)
 var<storage, read> chunks: array<Chunk, 4096>; // 64 * 1 * 64
-
 @group(0) @binding(1)
 var<storage, read> brick_pool: array<Brick>;
-
 @group(0) @binding(2)
 var<uniform> window: WorldWindow;
 
@@ -124,6 +123,9 @@ var<uniform> window: WorldWindow;
 var<uniform> camera: Camera;
 
 @group(2) @binding(0)
+var atlas: texture_2d<f32>;
+
+@group(3) @binding(0)
 var output: texture_storage_2d<rgba16float, write>;
 
 fn flatten(coord: vec3<u32>, size: vec3<u32>) -> u32 {
@@ -259,7 +261,26 @@ fn ao_corner(s1: bool, s2: bool, cd: bool) -> f32 {
 }
 
 fn voxel_color(info: HitInfo) -> vec4<f32> {
-    let albedo = vec3<f32>(0.12, 0.32, 0.06);
+    //let voxel_type = get_voxel(info.voxel);
+    let voxel_type = 1; // hardcode to 1 aka grass for now
+
+    let n = info.hit_normal;
+    var plane: vec2<i32>;
+    if abs(n.x) > 0.5 {
+        plane = vec2<i32>(info.voxel.z, 15 - info.voxel.y % 16);
+    } else if abs(n.y) > 0.5 {
+        plane = info.voxel.xz;
+    } else {
+        plane = vec2<i32>(info.voxel.x, 15 - info.voxel.y % 16);
+    }
+
+    const TILE: i32 = 16;
+    let tiles_per_row = i32(textureDimensions(atlas).x) / TILE;
+    let tile = vec2<i32>(voxel_type % tiles_per_row, voxel_type / tiles_per_row) * TILE;
+
+    let texel = tile + plane % TILE;
+    let albedo = textureLoad(atlas, texel, 0).rgb;
+
     let roughness = 0.85;
     let F0 = vec3<f32>(0.04);
 
@@ -382,7 +403,7 @@ fn ray_aabb(box_min: vec3<f32>, box_max: vec3<f32>, ray: Ray) -> HitInfo {
 
     // hit info stuff
     if t == INFINITY {
-        return HitInfo(vec3<f32>(0), vec3<f32>(0), t, false, vec3<i32>(0));
+        return HitInfo(vec3<f32>(0), vec3<f32>(0), t, false, vec3<i32>(0), 0);
     }
 
     let hit_point = ray.origin + ray.direction * t;
@@ -402,11 +423,11 @@ fn ray_aabb(box_min: vec3<f32>, box_max: vec3<f32>, ray: Ray) -> HitInfo {
         normal = -outward_normal;
     }
 
-    return HitInfo(hit_point, normal, t, front_face, vec3<i32>(0));
+    return HitInfo(hit_point, normal, t, front_face, vec3<i32>(0), 0);
 }
 
 fn trace_ray(ray: Ray) -> HitInfo {
-    let miss = HitInfo(vec3<f32>(0.0), vec3<f32>(0.0), INFINITY, false, vec3<i32>(0));
+    let miss = HitInfo(vec3<f32>(0.0), vec3<f32>(0.0), INFINITY, false, vec3<i32>(0), 0);
     let offset = grid_offset();
     let world_min = -offset;
     let world_max = vec3<f32>(WORLD_VOXELS) - offset;
@@ -442,7 +463,8 @@ fn trace_ray(ray: Ray) -> HitInfo {
                     loop {
                         let bit = flatten(vec3<u32>(voxel.cell & vec3<i32>(BRICK_SIZE - 1)), vec3<u32>(u32(BRICK_SIZE)));
                         if ((brick_pool[brick_index].occupancy_mask[bit >> 5] >> (bit & 31)) & 1) != 0 {
-                            return HitInfo(ray.origin + ray.direction * voxel.t, voxel.normal, voxel.t, true, voxel.cell);
+                            let voxel_index = brick_index * 512u + bit;
+                            return HitInfo(ray.origin + ray.direction * voxel.t, voxel.normal, voxel.t, true, voxel.cell, voxel_index);
                         }
 
                         voxel = dda_step(voxel, grid_ray, voxel_t_delta);
