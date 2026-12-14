@@ -1,14 +1,14 @@
 use wgpu::{
     BindGroup, BindGroupLayout, BindingResource, FilterMode, LoadOp, LoadOpDontCare, Operations,
-    PipelineLayoutDescriptor, RenderPassColorAttachment, RenderPassDescriptor, RenderPipeline,
-    Sampler, SamplerDescriptor, ShaderStages, StoreOp, TextureView,
+    RenderPassColorAttachment, RenderPassDescriptor, RenderPipeline, Sampler, SamplerDescriptor,
+    ShaderStages, StoreOp, TextureFormat, TextureView,
 };
 use wgpu_profiler::GpuProfiler;
 
 use crate::rendering::{
     bind::{group, layout, sampler, texture_2d},
     context::RenderContext,
-    display::{Display, Frame},
+    display::Frame,
     pipeline::HotReloadPipeline,
     render_texture::RenderTexture,
 };
@@ -25,7 +25,7 @@ impl Blitter {
     pub fn new(
         context: RenderContext,
         source: &RenderTexture,
-        display: &Display,
+        surface_format: TextureFormat,
     ) -> anyhow::Result<Self> {
         let bind_group_layout = layout(
             &context,
@@ -51,12 +51,8 @@ impl Blitter {
             ],
         );
 
-        let pipeline = HotReloadPipeline::new(
-            &context,
-            "blit",
-            &[&bind_group_layout],
-            display.surface_format(),
-        )?;
+        let pipeline =
+            HotReloadPipeline::new(&context, "blit", &[&bind_group_layout], surface_format)?;
 
         Ok(Self {
             context,

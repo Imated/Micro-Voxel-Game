@@ -74,7 +74,7 @@ impl Raytracer {
             [BindingResource::TextureView(&output.output_view)],
         );
         self.output_width = output.width;
-        self.output_width = output.height;
+        self.output_height = output.height;
     }
 
     pub fn raytrace_pass(

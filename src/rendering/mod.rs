@@ -34,7 +34,7 @@ pub struct Renderer {
     raytracer: Raytracer,
     blitter: Blitter,
     output: RenderTexture,
-    gui_renderer: GuiRenderer,
+    gui: GuiRenderer,
     atlas: Atlas,
     window: Arc<Window>,
 }
@@ -60,9 +60,8 @@ impl Renderer {
             world_layout,
             &atlas,
         )?;
-        let blitter = Blitter::new(context.clone(), &output, &display)?;
-        let gui_renderer =
-            GuiRenderer::new(context.clone(), window.clone(), display.surface_format());
+        let blitter = Blitter::new(context.clone(), &output, display.surface_format())?;
+        let gui = GuiRenderer::new(context.clone(), window.clone(), display.surface_format());
 
         Ok(Self {
             context,
@@ -70,7 +69,7 @@ impl Renderer {
             raytracer,
             blitter,
             output,
-            gui_renderer,
+            gui,
             atlas,
             window,
         })
@@ -94,7 +93,7 @@ impl Renderer {
     }
 
     pub fn present(&self, frame: Frame) {
-        self.gui_renderer.egui().request_repaint();
+        self.gui.egui().request_repaint();
         self.window.pre_present_notify();
         self.context.queue.submit([frame.encoder.finish()]);
         self.context.queue.present(frame.surface_texture);
@@ -108,7 +107,7 @@ impl Renderer {
     }
 
     pub const fn gui(&mut self) -> &mut GuiRenderer {
-        &mut self.gui_renderer
+        &mut self.gui
     }
 
     pub const fn context(&self) -> &RenderContext {
