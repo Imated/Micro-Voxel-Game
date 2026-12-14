@@ -1,0 +1,44 @@
+import package::constants::{WORLD_SIZE, CHUNK_SIZE, BRICK_SIZE, WORLD_VOXELS};
+import package::bindings::{chunks, brick_pool, window};
+
+fn flatten(coord: vec3<u32>, size: vec3<u32>) -> u32 {
+    return coord.z * size.y * size.x + coord.y * size.x + coord.x;
+}
+
+fn grid_offset() -> vec3<f32> {
+    return vec3<f32>((WORLD_SIZE / 2 - window.center.xyz) * CHUNK_SIZE * BRICK_SIZE);
+}
+
+fn chunk_slot(cell: vec3<i32>) -> u32 {
+    let wrapped = ((cell + window.center.xyz) % WORLD_SIZE + WORLD_SIZE) % WORLD_SIZE;
+    return flatten(vec3<u32>(wrapped), vec3<u32>(WORLD_SIZE));
+}
+
+fn chunk_loaded(slot: u32) -> bool {
+    return chunks[slot].nonempty != 0;
+}
+
+fn get_voxel(up: vec3<i32>) -> bool {
+    if any(up < vec3<i32>(0)) || any(up >= WORLD_VOXELS) {
+        return false;
+    }
+
+    let chunk_index = chunk_slot(vec3<i32>(vec3<u32>(up) >> vec3<u32>(6)));
+    if !chunk_loaded(chunk_index) {
+        return false;
+    }
+
+    let brick_cell = (vec3<u32>(up) >> vec3<u32>(3)) & vec3<u32>(u32(CHUNK_SIZE - 1));
+    let brick_slot = flatten(brick_cell, vec3<u32>(u32(CHUNK_SIZE)));
+    if ((chunks[chunk_index].brick_mask[brick_slot >> 5u] >> (brick_slot & 31u)) & 1u) == 0u {
+        return false;
+    }
+
+    let brick_index = chunks[chunk_index].brick_indices[brick_slot];
+    let bit = flatten(vec3<u32>(up) & vec3<u32>(u32(BRICK_SIZE - 1)), vec3<u32>(u32(BRICK_SIZE)));
+    return ((brick_pool[brick_index].occupancy_mask[bit >> 5u] >> (bit & 31u)) & 1u) != 0u;
+}
+
+fn get_voxel_world(pos: vec3<f32>) -> bool {
+    return get_voxel(vec3<i32>(floor(pos + grid_offset())));
+}
