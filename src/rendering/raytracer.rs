@@ -1,4 +1,3 @@
-use crate::rendering::atlas::Atlas;
 use crate::rendering::bind::{group, layout, storage_texture_2d};
 use crate::rendering::context::RenderContext;
 use crate::rendering::display::Frame;
@@ -26,7 +25,6 @@ impl Raytracer {
         output: &RenderTexture,
         camera_layout: &BindGroupLayout,
         world_layout: &BindGroupLayout,
-        atlas: &Atlas,
     ) -> anyhow::Result<Self> {
         let bind_group_layout = layout(
             &context,
@@ -47,12 +45,7 @@ impl Raytracer {
         let pipeline = HotReloadPipeline::new(
             &context,
             "raytracer",
-            &[
-                world_layout,
-                camera_layout,
-                atlas.layout(),
-                &bind_group_layout,
-            ],
+            &[world_layout, camera_layout, &bind_group_layout],
             (),
         )?;
 
@@ -82,7 +75,6 @@ impl Raytracer {
         frame: &mut Frame,
         camera: &BindGroup,
         world_renderer: &WorldRenderer,
-        atlas: &Atlas,
         profiler: &GpuProfiler,
     ) -> anyhow::Result<()> {
         let mut compute_pass = frame.encoder.begin_compute_pass(&ComputePassDescriptor {
@@ -94,8 +86,7 @@ impl Raytracer {
         compute_pass.set_pipeline(&*self.pipeline.acquire()?);
         compute_pass.set_bind_group(0, world_renderer.bind_group(), &[]);
         compute_pass.set_bind_group(1, camera, &[]);
-        compute_pass.set_bind_group(2, atlas.bind_group(), &[]);
-        compute_pass.set_bind_group(3, &self.bind_group, &[]);
+        compute_pass.set_bind_group(2, &self.bind_group, &[]);
         compute_pass.dispatch_workgroups(
             self.output_width.div_ceil(16),
             self.output_height.div_ceil(16),

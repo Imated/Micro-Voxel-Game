@@ -1,10 +1,12 @@
 import package::types::{Ray, HitInfo};
 import package::constants::{INFINITY, EPSILON, PI, SUN_DIR};
-import package::bindings::{atlas, camera, voxel_data};
+import package::bindings::{camera, voxel_data};
 import package::ray::create_ray;
 import package::trace::trace_ray;
 import package::brdf::{D, G, F};
 import package::ao::compute_ao;
+import package::helpers::{hsv_to_rgb,rgb_to_hsv, hash33};
+import package::world::grid_offset;
 
 fn shadow_color(p: vec3<f32>, n: vec3<f32>, l: vec3<f32>) -> f32 {
     let hit = trace_ray(create_ray(p + n * 0.01, l));
@@ -14,22 +16,18 @@ fn shadow_color(p: vec3<f32>, n: vec3<f32>, l: vec3<f32>) -> f32 {
 fn voxel_color(info: HitInfo) -> vec4<f32> {
     let voxel_type = (voxel_data[info.voxel_index / 4u] >> ((info.voxel_index % 4u) * 8u)) & 0xFFu;
 
-    let n = info.hit_normal;
-    var plane: vec2<i32>;
-    if abs(n.x) > 0.5 {
-        plane = vec2<i32>(info.voxel.z, 15 - info.voxel.y % 16);
-    } else if abs(n.y) > 0.5 {
-        plane = info.voxel.xz;
-    } else {
-        plane = vec2<i32>(info.voxel.x, 15 - info.voxel.y % 16);
-    }
+    var albedo = vec3<f32>(106.0, 136.0, 91.0) / 255.0;
+    let noise = hash33(vec3<f32>(info.voxel) - grid_offset()) * 2.0 - 1.0;
+    var hsv = rgb_to_hsv(pow(albedo, vec3(2.2)));
 
-    const TILE: u32 = 16;
-    let tiles_per_row = textureDimensions(atlas).x / TILE;
-    let tile = vec2<u32>(voxel_type % tiles_per_row, voxel_type / tiles_per_row) * TILE;
+    let hue_strength = 0.03;
+    let val_strength = 0.07;
 
-    let texel = tile + vec2<u32>(plane) % TILE;
-    let albedo = textureLoad(atlas, texel, 0).rgb;
+    hsv.x = fract(hsv.x + noise.x * hue_strength);
+    hsv.y = clamp(hsv.y + noise.y * (val_strength * 0.5), 0.0, 1.0);
+    hsv.z = clamp(hsv.z + noise.z * val_strength, 0.0, 1.0);
+
+    albedo = hsv_to_rgb(hsv);
 
     let roughness = 0.85;
     let F0 = vec3<f32>(0.04);

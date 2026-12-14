@@ -13,7 +13,4 @@ var<uniform> window: WorldWindow;
 var<uniform> camera: Camera;
 
 @group(2) @binding(0)
-var atlas: texture_2d<f32>;
-
-@group(3) @binding(0)
 var output: texture_storage_2d<rgba16float, write>;

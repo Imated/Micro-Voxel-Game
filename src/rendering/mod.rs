@@ -6,7 +6,6 @@ use winit::window::Window;
 
 use crate::{
     rendering::{
-        atlas::Atlas,
         blit::Blitter,
         context::RenderContext,
         display::{Display, Frame},
@@ -16,8 +15,6 @@ use crate::{
     },
     world::render::world_renderer::WorldRenderer,
 };
-
-pub mod atlas;
 pub mod bind;
 pub mod blit;
 pub mod buffer;
@@ -35,7 +32,6 @@ pub struct Renderer {
     blitter: Blitter,
     output: RenderTexture,
     gui: GuiRenderer,
-    atlas: Atlas,
     window: Arc<Window>,
 }
 
@@ -52,14 +48,7 @@ impl Renderer {
             window.inner_size().width,
             window.inner_size().height,
         );
-        let atlas = Atlas::new(&context)?;
-        let raytracer = Raytracer::new(
-            context.clone(),
-            &output,
-            camera_layout,
-            world_layout,
-            &atlas,
-        )?;
+        let raytracer = Raytracer::new(context.clone(), &output, camera_layout, world_layout)?;
         let blitter = Blitter::new(context.clone(), &output, display.surface_format())?;
         let gui = GuiRenderer::new(context.clone(), window.clone(), display.surface_format());
 
@@ -70,7 +59,6 @@ impl Renderer {
             blitter,
             output,
             gui,
-            atlas,
             window,
         })
     }
@@ -87,7 +75,7 @@ impl Renderer {
         profiler: &GpuProfiler,
     ) -> anyhow::Result<()> {
         self.raytracer
-            .raytrace_pass(frame, camera, world_renderer, &self.atlas, profiler)?;
+            .raytrace_pass(frame, camera, world_renderer, profiler)?;
         self.blitter.blit(frame, profiler)?;
         Ok(())
     }
