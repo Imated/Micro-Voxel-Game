@@ -1,14 +1,15 @@
 use wgpu::{
-    BindGroup, BindGroupDescriptor, BindGroupEntry, BindGroupLayout, BindGroupLayoutDescriptor,
-    BindGroupLayoutEntry, BindingResource, BindingType, FilterMode, LoadOp, LoadOpDontCare,
-    Operations, PipelineLayoutDescriptor, RenderPassColorAttachment, RenderPassDescriptor,
-    RenderPipeline, Sampler, SamplerBindingType, SamplerDescriptor, ShaderStages, StoreOp,
-    TextureSampleType, TextureView, TextureViewDimension,
+    BindGroup, BindGroupLayout, BindingResource, FilterMode, LoadOp, LoadOpDontCare, Operations,
+    PipelineLayoutDescriptor, RenderPassColorAttachment, RenderPassDescriptor, RenderPipeline,
+    Sampler, SamplerDescriptor, ShaderStages, StoreOp, TextureView,
 };
 use wgpu_profiler::GpuProfiler;
 
 use crate::rendering::{
-    context::RenderContext, display::Frame, pipeline::HotReloadPipeline,
+    bind::{group, layout, sampler, texture_2d},
+    context::RenderContext,
+    display::{Display, Frame},
+    pipeline::HotReloadPipeline,
     render_texture::RenderTexture,
 };
 
@@ -21,31 +22,17 @@ pub struct Blitter {
 }
 
 impl Blitter {
-    pub fn new(context: RenderContext, source: &RenderTexture) -> anyhow::Result<Self> {
-        let bind_group_layout =
-            context
-                .device
-                .create_bind_group_layout(&BindGroupLayoutDescriptor {
-                    label: Some("Blit Bind Group Layout"),
-                    entries: &[
-                        BindGroupLayoutEntry {
-                            binding: 0,
-                            visibility: ShaderStages::FRAGMENT,
-                            ty: BindingType::Texture {
-                                sample_type: TextureSampleType::Float { filterable: true },
-                                view_dimension: TextureViewDimension::D2,
-                                multisampled: false,
-                            },
-                            count: None,
-                        },
-                        BindGroupLayoutEntry {
-                            binding: 1,
-                            visibility: ShaderStages::FRAGMENT,
-                            ty: BindingType::Sampler(SamplerBindingType::Filtering),
-                            count: None,
-                        },
-                    ],
-                });
+    pub fn new(
+        context: RenderContext,
+        source: &RenderTexture,
+        display: &Display,
+    ) -> anyhow::Result<Self> {
+        let bind_group_layout = layout(
+            &context,
+            "Blit",
+            ShaderStages::FRAGMENT,
+            [texture_2d(), sampler()],
+        );
 
         let sampler = context.device.create_sampler(&SamplerDescriptor {
             label: Some("Blit Sampler"),
@@ -54,17 +41,22 @@ impl Blitter {
             ..Default::default()
         });
 
-        let bind_group =
-            Self::create_bind_group(&context, &bind_group_layout, &sampler, &source.output_view);
+        let bind_group = group(
+            &context,
+            "Blit",
+            &bind_group_layout,
+            [
+                BindingResource::TextureView(&source.output_view),
+                BindingResource::Sampler(&sampler),
+            ],
+        );
 
-        let layout = context
-            .device
-            .create_pipeline_layout(&PipelineLayoutDescriptor {
-                label: Some("Blit Pipeline Layout"),
-                bind_group_layouts: &[Some(&bind_group_layout)],
-                immediate_size: 0,
-            });
-        let pipeline = HotReloadPipeline::new(&context, layout, "blit")?;
+        let pipeline = HotReloadPipeline::new(
+            &context,
+            "blit",
+            &[&bind_group_layout],
+            display.surface_format(),
+        )?;
 
         Ok(Self {
             context,
@@ -76,11 +68,14 @@ impl Blitter {
     }
 
     pub fn resize(&mut self, source_view: &TextureView) {
-        self.bind_group = Self::create_bind_group(
+        self.bind_group = group(
             &self.context,
+            "Blit",
             &self.bind_group_layout,
-            &self.sampler,
-            source_view,
+            [
+                BindingResource::TextureView(source_view),
+                BindingResource::Sampler(&self.sampler),
+            ],
         );
     }
 
@@ -109,27 +104,5 @@ impl Blitter {
         render_pass.draw(0..3, 0..1);
 
         Ok(())
-    }
-
-    fn create_bind_group(
-        context: &RenderContext,
-        layout: &BindGroupLayout,
-        sampler: &Sampler,
-        source_view: &TextureView,
-    ) -> BindGroup {
-        context.device.create_bind_group(&BindGroupDescriptor {
-            label: Some("Blit Bind Group"),
-            layout,
-            entries: &[
-                BindGroupEntry {
-                    binding: 0,
-                    resource: BindingResource::TextureView(source_view),
-                },
-                BindGroupEntry {
-                    binding: 1,
-                    resource: BindingResource::Sampler(sampler),
-                },
-            ],
-        })
     }
 }

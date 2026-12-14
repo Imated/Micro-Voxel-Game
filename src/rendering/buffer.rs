@@ -3,10 +3,10 @@ use std::any::type_name;
 use std::marker::PhantomData;
 use wgpu::util::{BufferInitDescriptor, DeviceExt};
 use wgpu::{
-    BindGroupEntry, BindGroupLayoutEntry, BindingType, Buffer, BufferBindingType, BufferDescriptor,
-    BufferUsages, ShaderStages,
+    BindingResource, BindingType, Buffer, BufferBindingType, BufferDescriptor, BufferUsages,
 };
 
+use crate::rendering::bind::buffer;
 use crate::rendering::context::RenderContext;
 
 #[derive(Debug)]
@@ -31,43 +31,12 @@ impl<T: Pod + Zeroable> TypedBuffer<T> {
         }
     }
 
-    pub fn new_storage(context: RenderContext, data: T) -> Self {
-        Self {
-            inner: Self::create_buffer(
-                &context,
-                data,
-                BufferUsages::STORAGE | BufferUsages::COPY_DST,
-            ),
-            buffer_type: BufferBindingType::Storage { read_only: true },
-            _t: PhantomData,
-            context,
-        }
+    pub const fn binding_type(&self) -> BindingType {
+        buffer(self.buffer_type)
     }
 
-    #[must_use]
-    pub const fn as_layout_entry(
-        &self,
-        binding: u32,
-        visibility: ShaderStages,
-    ) -> BindGroupLayoutEntry {
-        BindGroupLayoutEntry {
-            binding,
-            visibility,
-            ty: BindingType::Buffer {
-                ty: self.buffer_type,
-                has_dynamic_offset: false,
-                min_binding_size: None,
-            },
-            count: None,
-        }
-    }
-
-    #[must_use]
-    pub fn as_bind_group_entry(&self, binding: u32) -> BindGroupEntry<'_> {
-        BindGroupEntry {
-            binding,
-            resource: self.inner.as_entire_binding(),
-        }
+    pub fn binding(&self) -> BindingResource<'_> {
+        self.inner.as_entire_binding()
     }
 
     pub fn update(&self, data: T) {
@@ -95,20 +64,6 @@ pub struct TypedArrayBuffer<T: Pod + Zeroable> {
 }
 
 impl<T: Pod + Zeroable> TypedArrayBuffer<T> {
-    pub fn new_uniform(context: RenderContext, data: &[T]) -> Self {
-        Self {
-            inner: Self::create_buffer(
-                &context,
-                data,
-                BufferUsages::UNIFORM | BufferUsages::COPY_DST,
-            ),
-            buffer_type: BufferBindingType::Uniform,
-            _t: PhantomData,
-            len: data.len().next_power_of_two(),
-            context,
-        }
-    }
-
     pub fn new_storage(context: RenderContext, data: &[T]) -> Self {
         Self {
             inner: Self::create_buffer(
@@ -141,30 +96,12 @@ impl<T: Pod + Zeroable> TypedArrayBuffer<T> {
         }
     }
 
-    #[must_use]
-    pub const fn as_layout_entry(
-        &self,
-        binding: u32,
-        visibility: ShaderStages,
-    ) -> BindGroupLayoutEntry {
-        BindGroupLayoutEntry {
-            binding,
-            visibility,
-            ty: BindingType::Buffer {
-                ty: self.buffer_type,
-                has_dynamic_offset: false,
-                min_binding_size: None,
-            },
-            count: None,
-        }
+    pub const fn binding_type(&self) -> BindingType {
+        buffer(self.buffer_type)
     }
 
-    #[must_use]
-    pub fn as_bind_group_entry(&self, binding: u32) -> BindGroupEntry<'_> {
-        BindGroupEntry {
-            binding,
-            resource: self.inner.as_entire_binding(),
-        }
+    pub fn binding(&self) -> BindingResource<'_> {
+        self.inner.as_entire_binding()
     }
 
     pub fn update(&mut self, data: &[T]) -> bool {

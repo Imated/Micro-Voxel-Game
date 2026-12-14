@@ -1,10 +1,12 @@
-use wgpu::{
-    BindGroup, BindGroupDescriptor, BindGroupLayout, BindGroupLayoutDescriptor, ShaderStages,
-};
+use wgpu::{BindGroup, BindGroupLayout, ShaderStages};
 
 use crate::{
     ecs::components::TransformUniform,
-    rendering::{buffer::TypedBuffer, context::RenderContext},
+    rendering::{
+        bind::{group, layout},
+        buffer::TypedBuffer,
+        context::RenderContext,
+    },
 };
 
 #[derive(Debug)]
@@ -18,17 +20,13 @@ impl Camera {
     #[must_use]
     pub fn new(context: &RenderContext) -> Self {
         let buffer = TypedBuffer::new_uniform(context.clone(), TransformUniform::default());
-        let layout = context
-            .device
-            .create_bind_group_layout(&BindGroupLayoutDescriptor {
-                label: Some("Camera Bind Group Layout"),
-                entries: &[buffer.as_layout_entry(0, ShaderStages::COMPUTE)],
-            });
-        let bind_group = context.device.create_bind_group(&BindGroupDescriptor {
-            label: Some("Camera Bind Group"),
-            layout: &layout,
-            entries: &[buffer.as_bind_group_entry(0)],
-        });
+        let layout = layout(
+            context,
+            "Camera",
+            ShaderStages::COMPUTE,
+            [buffer.binding_type()],
+        );
+        let bind_group = group(context, "Camera", &layout, [buffer.binding()]);
 
         Self {
             buffer,
@@ -38,8 +36,8 @@ impl Camera {
     }
 
     #[must_use]
-    pub fn get_layout(&self) -> BindGroupLayout {
-        self.layout.clone()
+    pub const fn layout(&self) -> &BindGroupLayout {
+        &self.layout
     }
 
     #[must_use]

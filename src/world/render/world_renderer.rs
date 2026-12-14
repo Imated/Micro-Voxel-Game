@@ -1,3 +1,4 @@
+use crate::rendering::bind::{group, layout};
 use crate::rendering::buffer::{TypedArrayBuffer, TypedBuffer};
 use crate::rendering::context::RenderContext;
 use crate::util::constants::WORLD_SIZE;
@@ -9,9 +10,7 @@ use crate::world::render::gpu_chunk::GpuChunk;
 use crate::world::{ChunkPos, WorldEvent};
 use glam::IVec3;
 use std::sync::Arc;
-use wgpu::{
-    BindGroup, BindGroupDescriptor, BindGroupLayout, BindGroupLayoutDescriptor, ShaderStages,
-};
+use wgpu::{BindGroup, BindGroupLayout, ShaderStages};
 
 pub struct WorldRenderer {
     context: RenderContext,
@@ -34,34 +33,31 @@ impl WorldRenderer {
             vec![GpuChunk::default(); (WORLD_SIZE.x * WORLD_SIZE.y * WORLD_SIZE.z) as usize]
                 .into_boxed_slice();
 
-        let buffer = TypedArrayBuffer::new_storage(context.clone(), &chunk_grid);
+        let chunks = TypedArrayBuffer::new_storage(context.clone(), &chunk_grid);
         let brick_pool = BrickPool::new(&context);
         let window = TypedBuffer::new_uniform(context.clone(), [0; 4]);
 
-        let layout = context
-            .device
-            .create_bind_group_layout(&BindGroupLayoutDescriptor {
-                label: Some("World Renderer Bind Group Layout"),
-                entries: &[
-                    buffer.as_layout_entry(0, ShaderStages::COMPUTE),
-                    brick_pool.as_layout_entry(1, ShaderStages::COMPUTE),
-                    window.as_layout_entry(2, ShaderStages::COMPUTE),
-                ],
-            });
-        let bind_group = context.device.create_bind_group(&BindGroupDescriptor {
-            label: Some("World Renderer Bind Group"),
-            layout: &layout,
-            entries: &[
-                buffer.as_bind_group_entry(0),
-                brick_pool.as_bind_group_entry(1),
-                window.as_bind_group_entry(2),
+        let chunks_layout = layout(
+            &context,
+            "World Renderer",
+            ShaderStages::COMPUTE,
+            [
+                chunks.binding_type(),
+                brick_pool.binding_type(),
+                window.binding_type(),
             ],
-        });
+        );
+        let bind_group = group(
+            &context,
+            "World Renderer",
+            &chunks_layout,
+            [chunks.binding(), brick_pool.binding(), window.binding()],
+        );
 
         Self {
             brick_pool,
-            chunks: buffer,
-            chunks_layout: layout,
+            chunks,
+            chunks_layout,
             chunks_bind_group: bind_group,
             chunk_grid,
             window,
@@ -89,14 +85,7 @@ impl WorldRenderer {
                 &WorldEvent::ChunkUnloaded(pos) => {
                     self.thread_pool.deque(pos);
                     let slot_index = torodial_pos(pos);
-                    let slot = &mut self.chunk_grid[slot_index];
-                    for &brick in &slot.bricks {
-                        if brick != Brick::EMPTY as u32 {
-                            self.brick_pool.free(brick as usize);
-                        }
-                    }
-
-                    *slot = GpuChunk::default();
+                    *self.clear_slot(slot_index) = GpuChunk::default();
                     self.dirty_slots.push(slot_index);
                 }
             }
@@ -108,36 +97,28 @@ impl WorldRenderer {
         let finished_chunks = self.thread_pool.poll_data_threads();
         for (&pos, bricks) in &finished_chunks {
             let slot_index = torodial_pos(pos);
-            let slot = &mut self.chunk_grid[slot_index];
-            for &brick in &slot.bricks {
-                if brick != Brick::EMPTY as u32 {
-                    self.brick_pool.free(brick as usize);
-                }
-            }
-
-            *slot = GpuChunk::from_bricks(bricks, &mut self.brick_pool);
+            *self.clear_slot(slot_index) = GpuChunk::from_bricks(bricks, &mut self.brick_pool);
             self.dirty_slots.push(slot_index);
         }
 
-        if !self.dirty_slots.is_empty() {
-            for slot in self.dirty_slots.drain(..) {
-                self.chunks
-                    .update_range(slot, &self.chunk_grid[slot..=slot]);
-            }
-            self.dirty_slots.clear();
+        for slot in self.dirty_slots.drain(..) {
+            self.chunks
+                .update_range(slot, &self.chunk_grid[slot..=slot]);
         }
 
         if self.brick_pool.update() {
-            self.chunks_bind_group = self.context.device.create_bind_group(&BindGroupDescriptor {
-                label: Some("World Renderer Bind Group"),
-                layout: self.layout(),
-                entries: &[
-                    self.chunks.as_bind_group_entry(0),
-                    self.brick_pool.as_bind_group_entry(1),
-                    self.window.as_bind_group_entry(2),
-                ],
-            });
+            self.chunks_bind_group = self.create_bind_group();
         }
+    }
+
+    fn clear_slot(&mut self, slot_index: usize) -> &mut GpuChunk {
+        let slot = &mut self.chunk_grid[slot_index];
+        for &brick in &slot.bricks {
+            if brick != Brick::EMPTY as u32 {
+                self.brick_pool.free(brick as usize);
+            }
+        }
+        slot
     }
 
     #[must_use]
@@ -148,5 +129,18 @@ impl WorldRenderer {
     #[must_use]
     pub const fn bind_group(&self) -> &BindGroup {
         &self.chunks_bind_group
+    }
+
+    fn create_bind_group(&self) -> BindGroup {
+        group(
+            &self.context,
+            "World Renderer",
+            &self.chunks_layout,
+            [
+                self.chunks.binding(),
+                self.brick_pool.binding(),
+                self.window.binding(),
+            ],
+        )
     }
 }

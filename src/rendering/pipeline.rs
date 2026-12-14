@@ -5,7 +5,6 @@ use notify_debouncer_full::{
 };
 use std::{
     borrow::Cow,
-    ops::Deref,
     path::Path,
     sync::{Arc, Mutex, MutexGuard},
     time::Duration,
@@ -13,26 +12,33 @@ use std::{
 use tracing::{error, info};
 use wesl::Compiler;
 use wgpu::{
-    BlendState, ColorTargetState, ColorWrites, ComputePipeline, ComputePipelineDescriptor,
-    ErrorFilter, FragmentState, MultisampleState, PipelineCompilationOptions, PipelineLayout,
-    PrimitiveState, RenderPipeline, RenderPipelineDescriptor, ShaderModule, ShaderModuleDescriptor,
-    ShaderSource, TextureFormat, VertexState,
+    BindGroupLayout, BlendState, ColorTargetState, ColorWrites, ComputePipeline,
+    ComputePipelineDescriptor, ErrorFilter, FragmentState, MultisampleState,
+    PipelineCompilationOptions, PipelineLayout, PipelineLayoutDescriptor, PrimitiveState,
+    RenderPipeline, RenderPipelineDescriptor, ShaderModule, ShaderModuleDescriptor, ShaderSource,
+    TextureFormat, VertexState,
 };
 
 use crate::rendering::context::RenderContext;
 
-pub trait Pipeline {
+pub trait Pipeline: Sized {
+    type Config: Copy + Send + 'static;
     // Create default pipeline that MY game uses
-    fn create(context: &RenderContext, layout: &PipelineLayout, path: &str) -> anyhow::Result<Self>
-    where
-        Self: Sized;
-}
-
-impl Pipeline for ComputePipeline {
     fn create(
         context: &RenderContext,
         layout: &PipelineLayout,
         path: &str,
+        config: Self::Config,
+    ) -> anyhow::Result<Self>;
+}
+
+impl Pipeline for ComputePipeline {
+    type Config = ();
+    fn create(
+        context: &RenderContext,
+        layout: &PipelineLayout,
+        path: &str,
+        _config: Self::Config,
     ) -> anyhow::Result<Self> {
         info!("Creating compute pipeline for {path:?}...");
 
@@ -50,10 +56,12 @@ impl Pipeline for ComputePipeline {
 }
 
 impl Pipeline for RenderPipeline {
+    type Config = TextureFormat;
     fn create(
         context: &RenderContext,
         layout: &PipelineLayout,
         path: &str,
+        format: Self::Config,
     ) -> anyhow::Result<Self> {
         info!("Creating render pipeline for {path:?}...");
 
@@ -75,7 +83,7 @@ impl Pipeline for RenderPipeline {
                     entry_point: Some("fs_main"),
                     compilation_options: PipelineCompilationOptions::default(),
                     targets: &[Some(ColorTargetState {
-                        format: TextureFormat::Bgra8UnormSrgb,
+                        format,
                         blend: Some(BlendState::REPLACE),
                         write_mask: ColorWrites::ALL,
                     })],
@@ -97,11 +105,27 @@ pub struct HotReloadPipeline<P> {
 impl<P: Pipeline + Send + Sync + 'static> HotReloadPipeline<P> {
     pub fn new<T: Into<String>>(
         context: &RenderContext,
-        layout: PipelineLayout,
         path: T,
+        layouts: &[&BindGroupLayout],
+        pipeline_config: P::Config,
     ) -> anyhow::Result<Self> {
         let path = path.into();
-        let inner_pipeline = Arc::new(Mutex::new(P::create(context, &layout, &path)?));
+        let option_layouts: Vec<Option<&BindGroupLayout>> =
+            layouts.iter().copied().map(Some).collect();
+        let layout = context
+            .device
+            .create_pipeline_layout(&PipelineLayoutDescriptor {
+                label: Some(&path),
+                bind_group_layouts: &option_layouts,
+                immediate_size: 0,
+            });
+
+        let inner_pipeline = Arc::new(Mutex::new(P::create(
+            context,
+            &layout,
+            &path,
+            pipeline_config,
+        )?));
 
         let pipeline_handle = inner_pipeline.clone();
         let context_handle = context.clone();
@@ -113,16 +137,17 @@ impl<P: Pipeline + Send + Sync + 'static> HotReloadPipeline<P> {
             config,
             move |res: DebounceEventResult| {
                 if let Ok(events) = res {
-                    for event in events {
-                        if let Ok(mut guard) = pipeline_handle.lock() {
-                            info!("Got notify event: {event:?}");
-                            info!("File modified! Reloading...");
-                            if let Ok(pipeline) = P::create(&context_handle, &layout, &path_handle)
-                            {
-                                *guard = pipeline;
-                            } else {
-                                error!("Failed to compile shader! Using previous shader...");
+                    if !events.is_empty() {
+                        info!("File modified! Reloading...");
+                        match P::create(&context_handle, &layout, &path_handle, pipeline_config) {
+                            Ok(pipeline) => {
+                                if let Ok(mut guard) = pipeline_handle.lock() {
+                                    *guard = pipeline;
+                                } else {
+                                    error!("Pipeline mutex poisoned!!");
+                                }
                             }
+                            Err(err) => error!("{err:#}"),
                         }
                     }
                 } else {
@@ -152,14 +177,6 @@ impl<P: Pipeline + Send + Sync + 'static> HotReloadPipeline<P> {
     }
 }
 
-impl<P: Pipeline + Send + Sync + 'static> Deref for HotReloadPipeline<P> {
-    type Target = Arc<Mutex<P>>;
-
-    fn deref(&self) -> &Self::Target {
-        &self.inner
-    }
-}
-
 fn make_wesl_shader(context: &RenderContext, path: &str) -> anyhow::Result<ShaderModule> {
     let compiler = Compiler::default();
     let src = compiler.compile(format!("res/{path}"))?.to_string();
@@ -170,8 +187,8 @@ fn make_wesl_shader(context: &RenderContext, path: &str) -> anyhow::Result<Shade
     });
 
     let err = pollster::block_on(guard.pop());
-    if let Some(_err) = err {
-        return Err(anyhow!("Failed to compile shader!"));
+    if let Some(err) = err {
+        return Err(anyhow!("{path:?} failed to compile: {err}"));
     }
 
     info!("Compiled {path:?} shader!");

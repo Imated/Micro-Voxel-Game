@@ -1,19 +1,15 @@
-use crate::camera::Camera;
+use crate::camera::{Camera, player_camera_binding};
 use crate::debug_ui::DebugUI;
 use crate::ecs::components::{CharacterController, ChunkLoader, InputHandler, Transform};
 use crate::ecs::systems::{update_camera, update_chunks, update_player_movement};
 use crate::physics::PhysicsManager;
-use crate::rendering::atlas::Atlas;
-use crate::rendering::blit::Blitter;
+use crate::rendering::Renderer;
 use crate::rendering::context::RenderContext;
-use crate::rendering::display::Display;
-use crate::rendering::gui::GuiRenderer;
-use crate::rendering::render_texture::RenderTexture;
-use crate::rendering::renderer::Renderer;
 use crate::util::constants::VOXELS_PER_METER;
 use crate::world::chunk::CHUNK_SIZE_IN_VOXELS;
 use crate::world::render::world_renderer::WorldRenderer;
 use crate::world::{ChunkPos, World};
+use anyhow::Context;
 use glam::{Vec2, Vec3, ivec3};
 use rapier3d::control::{CharacterAutostep, CharacterLength, KinematicCharacterController};
 use rapier3d::dynamics::RigidBodyBuilder;
@@ -26,42 +22,32 @@ use winit::window::{CursorGrabMode, Fullscreen, Window};
 
 pub struct App {
     window: Arc<Window>,
-    context: RenderContext,
-    display: Display,
     renderer: Renderer,
-    blitter: Blitter,
-    output: RenderTexture,
     world: World,
     entity_world: hecs::World,
     world_renderer: WorldRenderer,
-    gui_renderer: GuiRenderer,
     debug_ui: DebugUI,
     physics_world: PhysicsManager,
-    atlas: Atlas,
 
     speed: f32,
 }
 
 impl App {
     pub fn new(window: Arc<Window>) -> anyhow::Result<Self> {
-        let context = pollster::block_on(RenderContext::new())?;
-        let display = Display::new(context.clone(), &window)?;
-        let output = RenderTexture::new(
-            &context,
-            window.inner_size().width,
-            window.inner_size().height,
-        );
         let eye_height = 1.8 * VOXELS_PER_METER;
         let start_y = CHUNK_SIZE_IN_VOXELS.y as f32 + eye_height;
         let world = World::default();
+
+        let context = pollster::block_on(RenderContext::new())?;
         let camera = Camera::new(&context);
         let world_renderer = WorldRenderer::new(context.clone());
-        let atlas = Atlas::new(&context)?;
-        let renderer = Renderer::new(context.clone(), &output, &camera, &world_renderer, &atlas)?;
-        let blitter = Blitter::new(context.clone(), &output)?;
-        let gui_renderer =
-            GuiRenderer::new(context.clone(), window.clone(), display.surface_format());
         let debug_ui = DebugUI::new(&context)?;
+        let renderer = Renderer::new(
+            context,
+            Arc::clone(&window),
+            camera.layout(),
+            world_renderer.layout(),
+        )?;
 
         let mut physics_world = PhysicsManager::new();
 
@@ -99,25 +85,17 @@ impl App {
             },
         ));
 
-        // ig also dont rebuild entire world on chunk change
-        // and dont pass enitre world like only pass part of buffer that changed
         // oh yea lods wen
 
         Ok(Self {
             window,
-            context,
-            display,
             renderer,
-            blitter,
-            output,
             world_renderer,
-            gui_renderer,
             world,
             speed: 3.0 * VOXELS_PER_METER,
             entity_world,
             debug_ui,
             physics_world,
-            atlas,
         })
     }
 
@@ -148,38 +126,26 @@ impl App {
     }
 
     pub fn render(&mut self) -> anyhow::Result<()> {
-        // acquire frame and skip if smth happened and hope it works next frame
-        let Some(mut frame) = self.display.acquire_frame() else {
+        let Some(mut frame) = self.renderer.begin_frame() else {
             return Ok(());
         };
-
-        self.renderer.raytrace_pass(
+        let camera = player_camera_binding(&self.entity_world).context("No player exists :c")?;
+        self.renderer.draw(
             &mut frame,
-            &self.output,
-            &self.entity_world,
             &self.world_renderer,
-            &self.atlas,
+            &camera,
             self.debug_ui.profiler(),
         )?;
-        self.blitter.blit(&mut frame, self.debug_ui.profiler())?;
         self.debug_ui
-            .draw(&mut frame, &mut self.gui_renderer, &mut self.speed)?;
-
-        self.gui_renderer.egui().request_repaint();
-        self.window.pre_present_notify();
-        self.context.queue.submit([frame.encoder.finish()]);
-        self.context.queue.present(frame.surface_texture);
-
-        self.debug_ui.end_frame(&self.context)?;
+            .draw(&mut frame, self.renderer.gui(), &mut self.speed)?;
+        self.renderer.present(frame);
+        self.debug_ui.end_frame(self.renderer.context())?;
 
         Ok(())
     }
 
     pub fn on_resize(&mut self, width: NonZeroU32, height: NonZeroU32) {
-        self.output = RenderTexture::new(&self.context, width.get(), height.get());
-        self.display.resize(width, height);
-        self.renderer.resize(&self.output.output_view);
-        self.blitter.resize(&self.output.output_view);
+        self.renderer.resize(width, height);
     }
 
     pub fn on_key_event(&mut self, key_code: KeyCode, is_pressed: bool) {
@@ -217,7 +183,7 @@ impl App {
     }
 
     pub fn on_window_event(&mut self, event: &WindowEvent) {
-        let response = self.gui_renderer.on_event(event);
+        let response = self.renderer.gui().on_event(event);
         if response.consumed {
             return;
         }

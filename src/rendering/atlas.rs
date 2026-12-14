@@ -1,12 +1,12 @@
 use wgpu::{
-    BindGroup, BindGroupDescriptor, BindGroupEntry, BindGroupLayout, BindGroupLayoutDescriptor,
-    BindGroupLayoutEntry, BindingResource, BindingType, Extent3d, Origin3d, ShaderStages,
-    TexelCopyBufferLayout, TexelCopyTextureInfo, TextureAspect, TextureDescriptor,
-    TextureDimension, TextureFormat, TextureSampleType, TextureUsages, TextureViewDescriptor,
-    TextureViewDimension,
+    BindGroup, BindGroupLayout, BindingResource, Extent3d, ShaderStages, TexelCopyBufferLayout,
+    TextureDescriptor, TextureDimension, TextureFormat, TextureUsages, TextureViewDescriptor,
 };
 
-use crate::rendering::context::RenderContext;
+use crate::rendering::{
+    bind::{group, layout, texture_2d},
+    context::RenderContext,
+};
 
 pub struct Atlas {
     layout: BindGroupLayout,
@@ -33,12 +33,7 @@ impl Atlas {
             view_formats: &[],
         });
         context.queue.write_texture(
-            TexelCopyTextureInfo {
-                texture: &atlas,
-                mip_level: 0,
-                origin: Origin3d::ZERO,
-                aspect: TextureAspect::All,
-            },
+            atlas.as_image_copy(),
             &atlas_buffer,
             TexelCopyBufferLayout {
                 offset: 0,
@@ -49,30 +44,13 @@ impl Atlas {
         );
         let atlas_view = atlas.create_view(&TextureViewDescriptor::default());
 
-        let layout = context
-            .device
-            .create_bind_group_layout(&BindGroupLayoutDescriptor {
-                label: Some("Atlas Bind Group Layout"),
-                entries: &[BindGroupLayoutEntry {
-                    binding: 0,
-                    visibility: ShaderStages::COMPUTE,
-                    ty: BindingType::Texture {
-                        sample_type: TextureSampleType::Float { filterable: true },
-                        view_dimension: TextureViewDimension::D2,
-                        multisampled: false,
-                    },
-                    count: None,
-                }],
-            });
-
-        let bind_group = context.device.create_bind_group(&BindGroupDescriptor {
-            label: Some("Atlas Bind Group"),
-            layout: &layout,
-            entries: &[BindGroupEntry {
-                binding: 0,
-                resource: BindingResource::TextureView(&atlas_view),
-            }],
-        });
+        let layout = layout(context, "Atlas", ShaderStages::COMPUTE, [texture_2d()]);
+        let bind_group = group(
+            context,
+            "Atlas",
+            &layout,
+            [BindingResource::TextureView(&atlas_view)],
+        );
 
         Ok(Self { layout, bind_group })
     }

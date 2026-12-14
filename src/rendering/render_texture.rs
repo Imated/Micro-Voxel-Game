@@ -1,12 +1,11 @@
 use wgpu::{
-    Extent3d, Texture, TextureDescriptor, TextureDimension, TextureFormat, TextureUsages,
-    TextureView, TextureViewDescriptor,
+    Extent3d, TextureDescriptor, TextureDimension, TextureFormat, TextureUsages, TextureView,
+    TextureViewDescriptor,
 };
 
 use crate::rendering::context::RenderContext;
 
 pub struct RenderTexture {
-    pub output: Texture,
     pub output_view: TextureView,
     pub width: u32,
     pub height: u32,
@@ -34,7 +33,6 @@ impl RenderTexture {
         let output_view = output.create_view(&TextureViewDescriptor::default());
 
         Self {
-            output,
             output_view,
             width,
             height,
