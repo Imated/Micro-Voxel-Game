@@ -1,5 +1,6 @@
 use bitvec::{bitvec, order::Lsb0};
 use bytemuck::{Pod, Zeroable};
+use glam::Vec3;
 use std::sync::Arc;
 
 use crate::{
@@ -15,6 +16,13 @@ use crate::{
 
 pub const BRICKS_PER_CHUNK: usize = (CHUNK_SIZE.x * CHUNK_SIZE.y * CHUNK_SIZE.z) as usize;
 pub const BRICK_MASK_WORDS: usize = BRICKS_PER_CHUNK / 32;
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+pub struct Aabb {
+    pub min: Vec3,
+    pub max: Vec3,
+}
 
 #[repr(C)]
 #[derive(Debug, Copy, Clone, Pod, Zeroable)]

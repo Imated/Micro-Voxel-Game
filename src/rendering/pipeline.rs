@@ -170,8 +170,8 @@ fn make_wesl_shader(context: &RenderContext, path: &str) -> anyhow::Result<Shade
     });
 
     let err = pollster::block_on(guard.pop());
-    if let Some(_err) = err {
-        return Err(anyhow!("Failed to compile shader!"));
+    if let Some(err) = err {
+        return Err(anyhow!("Failed to compile shader {path:?}:\n{err}"));
     }
 
     info!("Compiled {path:?} shader!");

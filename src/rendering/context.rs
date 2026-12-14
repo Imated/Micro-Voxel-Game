@@ -38,8 +38,9 @@ impl RenderContext {
                 label: None,
                 required_features: Features::TIMESTAMP_QUERY
                     | Features::TIMESTAMP_QUERY_INSIDE_PASSES
-                    | Features::TIMESTAMP_QUERY_INSIDE_ENCODERS,
-                experimental_features: ExperimentalFeatures::disabled(),
+                    | Features::TIMESTAMP_QUERY_INSIDE_ENCODERS
+                    | Features::EXPERIMENTAL_RAY_QUERY,
+                experimental_features: unsafe { ExperimentalFeatures::enabled() },
                 required_limits: Limits {
                     max_storage_buffer_binding_size: adapter
                         .limits()
@@ -48,7 +49,8 @@ impl RenderContext {
                         .limits()
                         .max_uniform_buffer_binding_size,
                     ..Default::default()
-                },
+                }
+                .using_minimum_supported_acceleration_structure_values(),
                 memory_hints: MemoryHints::Performance,
                 trace: Trace::Off,
             })

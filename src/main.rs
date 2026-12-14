@@ -145,6 +145,7 @@ impl ApplicationHandler for AppRunner {
                 app.on_key_event(code, state.is_pressed());
             }
             WindowEvent::CloseRequested => {
+                info!("Close requested, exiting...");
                 event_loop.exit();
             }
             _ => {}
@@ -179,7 +180,11 @@ fn main() -> anyhow::Result<()> {
         .num_threads(threads.saturating_sub(2).max(1))
         .build_global()?;
     let event_loop = EventLoop::new()?;
-    event_loop.run_app(&mut AppRunner::default())?;
+    let mut runner = AppRunner::default();
+    event_loop.run_app(&mut runner)?;
 
+    if let AppRunner::Failed(err) = runner {
+        return Err(err);
+    }
     Ok(())
 }

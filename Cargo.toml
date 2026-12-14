@@ -24,7 +24,7 @@ rapier3d = { version = "0.36.1", features = ["bytemuck"] }
 rayon = "1.12.0"
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "ansi"] }
-wesl = "0.6.0"
+wesl = { version = "0.6.0", features = ["naga-ext"] }
 wgpu = { version = "30.0.2", features = [ "default" ] }
 wgpu-profiler = { version = "0.28.0", features = ["tracy"] }
 winit = "0.30.13"

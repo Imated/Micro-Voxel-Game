@@ -1,3 +1,5 @@
+enable wgpu_ray_query;
+
 var<private> a: u32;
 var<private> b: u32;
 var<private> c: u32;
@@ -75,6 +77,14 @@ struct HitInfo {
     voxel_index: u32,
 }
 
+struct BrickHit {
+    t: f32,
+    normal: vec3<f32>,
+    voxel: vec3<i32>,
+    voxel_index: u32,
+    hit: bool,
+}
+
 struct Camera {
     position: vec4<f32>,
     rotation: mat4x4<f32>,
@@ -103,6 +113,7 @@ const BRICK_SIZE: i32 = 8;
 const WORLD_VOXELS: vec3<i32> = WORLD_SIZE * CHUNK_SIZE * BRICK_SIZE;
 const EPSILON: f32 = 0.000001;
 const PI: f32 = 3.14159265;
+const RAY_MASK_TERRAIN: u32 = 0x01;
 
 // Debug views. DEBUG_NORMALS paints the surface normal of every hit; DEBUG_VALIDATE
 // re-traces each ray without the acceleration structure and flags any disagreement.
@@ -118,6 +129,10 @@ var<storage, read> chunks: array<Chunk, 4096>; // 64 * 1 * 64
 var<storage, read> brick_pool: array<Brick>;
 @group(0) @binding(2)
 var<uniform> window: WorldWindow;
+@group(0) @binding(3)
+var<storage, read> brick_entries: array<u32>;
+@group(0) @binding(4)
+var world_tlas: acceleration_structure;
 
 @group(1) @binding(0)
 var<uniform> camera: Camera;
@@ -294,7 +309,6 @@ fn voxel_color(info: HitInfo) -> vec4<f32> {
     let H = normalize(V + L);
     let N_dot_L = dot(L, N);
 
-    const AO_DIRECT: f32 = 1.0;
     let ao = compute_ao(info);
     let sky_weight = 0.5 + 0.5 * N.y;
     let ambient = albedo * mix(ground_color, sky_color, sky_weight) * ao;
@@ -315,7 +329,7 @@ fn voxel_color(info: HitInfo) -> vec4<f32> {
 
     let BRDF = Kd * lambert + cook_torrance;
     let shadow = shadow_color(info.hit_point, N, L);
-    let outgoing_light = BRDF * light_color * N_dot_L * shadow * mix(1.0, ao, AO_DIRECT);
+    let outgoing_light = BRDF * light_color * N_dot_L * shadow * ao;
     return vec4<f32>(outgoing_light + ambient, 1.0);
 }
 
@@ -426,68 +440,80 @@ fn ray_aabb(box_min: vec3<f32>, box_max: vec3<f32>, ray: Ray) -> HitInfo {
     return HitInfo(hit_point, normal, t, front_face, vec3<i32>(0), 0);
 }
 
-fn trace_ray(ray: Ray) -> HitInfo {
-    let miss = HitInfo(vec3<f32>(0.0), vec3<f32>(0.0), INFINITY, false, vec3<i32>(0), 0);
-    let offset = grid_offset();
-    let world_min = -offset;
-    let world_max = vec3<f32>(WORLD_VOXELS) - offset;
-    let world_hit = ray_aabb(world_min, world_max, ray);
-    if world_hit.t == INFINITY {
-        return miss;
+fn trace_brick(grid_ray: Ray, voxel_lo: vec3<i32>, pool_index: u32, t_limit: f32) -> BrickHit {
+    var res = BrickHit(INFINITY, vec3<f32>(0.0), vec3<i32>(0), 0u, false);
+
+    let lo = vec3<f32>(voxel_lo);
+    let ta = (lo - grid_ray.origin) * grid_ray.inv_dir;
+    let tb = (lo + f32(BRICK_SIZE) - grid_ray.origin) * grid_ray.inv_dir;
+    let t1 = min(ta, tb);
+    let t2 = max(ta, tb);
+    let t_near = max(max(t1.x, t1.y), t1.z);
+    let t_far = min(min(t2.x, t2.y), t2.z);
+    if t_near > t_far || t_far < 0.0 || t_near > t_limit {
+        return res;
     }
 
-    // either the first point where the ray hits if we are outside of the world or the chunk we are in if we are inside
-    let inside_world = all(ray.origin >= world_min) && all(ray.origin <= world_max);
-    let t = select(world_hit.t + 0.0001, 0.0, inside_world);
+    var axis = vec3<f32>(0.0, 0.0, 1.0);
+    if t1.x >= t1.y && t1.x >= t1.z {
+        axis = vec3<f32>(1.0, 0.0, 0.0);
+    } else if t1.y >= t1.z {
+        axis = vec3<f32>(0.0, 1.0, 0.0);
+    }
+    let normal = -axis * vec3<f32>(grid_ray.step);
 
-    let chunk_t_delta = abs(ray.inv_dir) * f32(CHUNK_SIZE * BRICK_SIZE);
-    let brick_t_delta = abs(ray.inv_dir) * f32(BRICK_SIZE);
-    let voxel_t_delta = abs(ray.inv_dir);
-
-    let grid_ray = Ray(ray.origin + offset, ray.direction, ray.inv_dir, ray.step);
-    var chunk = dda_begin(grid_ray, t, f32(CHUNK_SIZE * BRICK_SIZE), vec3<i32>(0), WORLD_SIZE, world_hit.hit_normal);
-
+    let voxel_hi = voxel_lo + vec3<i32>(BRICK_SIZE);
+    var voxel = dda_begin(grid_ray, max(t_near, 0.0), 1.0, voxel_lo, voxel_hi, normal);
     loop {
-        let chunk_index = chunk_slot(chunk.cell);
-        if chunk_loaded(chunk_index) {
-            let brick_lo = chunk.cell * CHUNK_SIZE;
-            let brick_hi = brick_lo + vec3<i32>(CHUNK_SIZE);
-            var brick = dda_begin(grid_ray, chunk.t, f32(BRICK_SIZE), brick_lo, brick_hi, chunk.normal);
-            loop {
-                let brick_slot = flatten(vec3<u32>(brick.cell & vec3<i32>(CHUNK_SIZE - 1)), vec3<u32>(u32(CHUNK_SIZE)));
-                if ((chunks[chunk_index].brick_mask[brick_slot >> 5] >> (brick_slot & 31)) & 1) != 0 {
-                    let brick_index = chunks[chunk_index].brick_indices[brick_slot];
-                    let voxel_lo = brick.cell * BRICK_SIZE;
-                    let voxel_hi = voxel_lo + vec3<i32>(BRICK_SIZE);
-                    var voxel = dda_begin(grid_ray, brick.t, 1.0, voxel_lo, voxel_hi, brick.normal);
-                    loop {
-                        let bit = flatten(vec3<u32>(voxel.cell & vec3<i32>(BRICK_SIZE - 1)), vec3<u32>(u32(BRICK_SIZE)));
-                        if ((brick_pool[brick_index].occupancy_mask[bit >> 5] >> (bit & 31)) & 1) != 0 {
-                            let voxel_index = brick_index * 512u + bit;
-                            return HitInfo(ray.origin + ray.direction * voxel.t, voxel.normal, voxel.t, true, voxel.cell, voxel_index);
-                        }
-
-                        voxel = dda_step(voxel, grid_ray, voxel_t_delta);
-                        if any(voxel.cell < voxel_lo) || any(voxel.cell >= voxel_hi) {
-                            break;
-                        }
-                    }
-                }
-
-                brick = dda_step(brick, grid_ray, brick_t_delta);
-                if any(brick.cell < brick_lo) || any(brick.cell >= brick_hi) {
-                    break;
-                }
-            }
+        if voxel.t > t_limit {
+            break;
         }
-
-        chunk = dda_step(chunk, grid_ray, chunk_t_delta);
-        if any(chunk.cell < vec3<i32>(0)) || any(chunk.cell >= WORLD_SIZE) {
+        let bit = flatten(vec3<u32>(voxel.cell & vec3<i32>(BRICK_SIZE - 1)), vec3<u32>(u32(BRICK_SIZE)));
+        if ((brick_pool[pool_index].occupancy_mask[bit >> 5u] >> (bit & 31u)) & 1u) != 0u {
+            return BrickHit(voxel.t, voxel.normal, voxel.cell, pool_index * 512u + bit, true);
+        }
+        voxel = dda_step(voxel, grid_ray, abs(grid_ray.inv_dir));
+        if any(voxel.cell < voxel_lo) || any(voxel.cell >= voxel_hi) {
             break;
         }
     }
+    return res;
+}
 
-    return miss;
+fn trace_ray(ray: Ray) -> HitInfo {
+    let miss = HitInfo(vec3<f32>(0.0), vec3<f32>(0.0), INFINITY, false, vec3<i32>(0), 0);
+    let offset = grid_offset();
+    let grid_ray = Ray(ray.origin + offset, ray.direction, ray.inv_dir, ray.step);
+
+    var rq: ray_query;
+    rayQueryInitialize(&rq, world_tlas, RayDesc(0u, RAY_MASK_TERRAIN, 0.0, INFINITY, ray.origin, ray.direction));
+
+    var best = BrickHit(INFINITY, vec3<f32>(0.0), vec3<i32>(0), 0u, false);
+    while rayQueryProceed(&rq) {
+        let cand = rayQueryGetCandidateIntersection(&rq);
+        if cand.kind != RAY_QUERY_INTERSECTION_AABB {
+            continue;
+        }
+
+        let e = brick_entries[cand.instance_custom_data * 512u + cand.primitive_index];
+        let pool_index = e & 0x7FFFFFu;
+        let local_brick = (vec3<u32>(e) >> vec3<u32>(23u, 26u, 29u)) & vec3<u32>(7u);
+
+        let chunk_min = cand.object_to_world[3];
+        let voxel_lo = vec3<i32>(round(chunk_min + offset)) + vec3<i32>(local_brick) * BRICK_SIZE;
+
+        let h = trace_brick(grid_ray, voxel_lo, pool_index, best.t);
+        if h.hit {
+            best = h;
+            let hit_t = h.t;
+            rayQueryGenerateIntersection(&rq, hit_t);
+        }
+    }
+
+    if !best.hit {
+        return miss;
+    }
+    return HitInfo(ray.origin + ray.direction * best.t, best.normal, best.t, true, best.voxel, best.voxel_index);
 }
 
 fn sky(ray: Ray) -> vec4<f32> {
