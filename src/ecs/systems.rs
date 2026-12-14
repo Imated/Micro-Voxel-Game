@@ -1,7 +1,10 @@
 use std::f32::consts::FRAC_PI_2;
 
 use glam::{Vec2, Vec3Swizzles};
-use rapier3d::pipeline::{PhysicsWorld, QueryFilter};
+use rapier3d::{
+    math::Pose,
+    pipeline::{PhysicsWorld, QueryFilter},
+};
 
 use crate::{
     camera::Camera,
@@ -35,13 +38,14 @@ pub fn update_player_movement(
         let collider = &world.colliders[physics_body.collider];
         let shape = &*collider.shared_shape().clone();
         let filter = QueryFilter::default().exclude_rigid_body(physics_body.body); // don't hit yourself
+        let pose = Pose::from_translation(transform.position);
 
         let mut collisions = vec![];
         let movement = controller.controller.move_shape(
             delta_time,
             &world.query_pipeline_with_filter(filter),
             shape,
-            collider.position(),
+            &pose,
             desired,
             |c| collisions.push(c),
         );
@@ -56,7 +60,7 @@ pub fn update_player_movement(
 
         // actually move the rigid body and update transform
         let body = &mut world.bodies[physics_body.body];
-        let new_pos = body.translation() + movement.translation;
+        let new_pos = transform.position + movement.translation;
         body.set_next_kinematic_translation(new_pos);
         transform.position = new_pos;
     }

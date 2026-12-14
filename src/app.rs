@@ -100,6 +100,12 @@ impl App {
     }
 
     pub fn update(&mut self, delta_time: f32) {
+        update_player_movement(
+            &mut self.entity_world,
+            &mut self.physics_world.world,
+            delta_time,
+            self.speed,
+        );
         update_camera(&mut self.entity_world);
         update_chunks(
             &mut self.entity_world,
@@ -116,12 +122,6 @@ impl App {
     }
 
     pub fn fixed_update(&mut self, fixed_delta_time: f32) {
-        update_player_movement(
-            &mut self.entity_world,
-            &mut self.physics_world.world,
-            fixed_delta_time,
-            self.speed,
-        );
         self.physics_world.update(self.world.center());
     }
 
