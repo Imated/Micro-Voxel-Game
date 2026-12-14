@@ -121,7 +121,7 @@ impl App {
         self.debug_ui.update(delta_time);
     }
 
-    pub fn fixed_update(&mut self, fixed_delta_time: f32) {
+    pub fn fixed_update(&mut self, _fixed_delta_time: f32) {
         self.physics_world.update(self.world.center());
     }
 

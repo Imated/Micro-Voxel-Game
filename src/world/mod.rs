@@ -4,6 +4,7 @@ use std::{collections::HashMap, mem, sync::Arc};
 
 pub mod chunk;
 pub mod render;
+pub mod voxel;
 
 #[derive(Debug, Clone)]
 pub enum WorldEvent {

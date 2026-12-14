@@ -5,6 +5,8 @@ var<storage, read> chunks: array<Chunk, 4096>; // 64 * 1 * 64
 @group(0) @binding(1)
 var<storage, read> brick_pool: array<Brick>;
 @group(0) @binding(2)
+var<storage, read> voxel_data: array<u32>; // u8 voxel types, packed 4 per u32
+@group(0) @binding(3)
 var<uniform> window: WorldWindow;
 
 @group(1) @binding(0)

@@ -9,7 +9,11 @@ use crate::{
     },
     world::{
         chunk::Chunk,
-        render::{brick::Brick, brick_pool::BrickPool},
+        render::{
+            brick::{BRICK_VOLUME, Brick},
+            brick_pool::BrickPool,
+        },
+        voxel::VoxelData,
     },
 };
 
@@ -39,13 +43,14 @@ impl Default for GpuChunk {
 
 impl GpuChunk {
     #[must_use]
-    pub fn build_bricks(chunk: &Arc<Chunk>) -> Vec<(usize, Brick)> {
+    pub fn build_bricks(chunk: &Arc<Chunk>) -> Vec<(usize, Brick, [VoxelData; BRICK_VOLUME])> {
         let mut bricks = Vec::new();
 
         for bx in 0..CHUNK_SIZE.x {
             for by in 0..CHUNK_SIZE.y {
                 for bz in 0..CHUNK_SIZE.z {
                     let mut occupancy = bitvec!(u32, Lsb0; 0; (BRICK_SIZE.x * BRICK_SIZE.y * BRICK_SIZE.z) as usize);
+                    let mut brick_voxels = [VoxelData::EMPTY; BRICK_VOLUME];
                     let mut any_solid = false;
 
                     for vz in 0..BRICK_SIZE.z {
@@ -55,9 +60,11 @@ impl GpuChunk {
                                 let chunk_y = (by * BRICK_SIZE.y + vy) as usize;
                                 let chunk_z = (bz * BRICK_SIZE.z + vz) as usize;
 
-                                let solid = chunk.get(chunk_x, chunk_y, chunk_z) != 0;
-                                any_solid |= solid;
-                                occupancy.set(flatten(vx, vy, vz, BRICK_SIZE) as usize, solid);
+                                let voxel_data = chunk.get(chunk_x, chunk_y, chunk_z);
+                                let idx = flatten(vx, vy, vz, BRICK_SIZE) as usize;
+                                occupancy.set(idx, voxel_data.is_solid());
+                                brick_voxels[idx] = voxel_data;
+                                any_solid |= voxel_data.is_solid();
                             }
                         }
                     }
@@ -71,7 +78,7 @@ impl GpuChunk {
                     };
 
                     let brick_index = flatten(bx, by, bz, CHUNK_SIZE) as usize;
-                    bricks.push((brick_index, brick));
+                    bricks.push((brick_index, brick, brick_voxels));
                 }
             }
         }
@@ -79,10 +86,13 @@ impl GpuChunk {
         bricks
     }
 
-    pub fn from_bricks(bricks: &[(usize, Brick)], brick_pool: &mut BrickPool) -> Self {
+    pub fn from_bricks(
+        bricks: &[(usize, Brick, [VoxelData; BRICK_VOLUME])],
+        brick_pool: &mut BrickPool,
+    ) -> Self {
         let mut gpu_chunk = Self::default();
-        for &(brick_index, brick) in bricks {
-            gpu_chunk.bricks[brick_index] = brick_pool.push(brick) as u32;
+        for &(brick_index, brick, voxels) in bricks {
+            gpu_chunk.bricks[brick_index] = brick_pool.push(brick, voxels) as u32;
         }
 
         gpu_chunk.rebuild_metadata();

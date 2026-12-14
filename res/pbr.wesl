@@ -1,6 +1,6 @@
 import package::types::{Ray, HitInfo};
 import package::constants::{INFINITY, EPSILON, PI, SUN_DIR};
-import package::bindings::{atlas, camera};
+import package::bindings::{atlas, camera, voxel_data};
 import package::ray::create_ray;
 import package::trace::trace_ray;
 import package::brdf::{D, G, F};
@@ -12,8 +12,7 @@ fn shadow_color(p: vec3<f32>, n: vec3<f32>, l: vec3<f32>) -> f32 {
 }
 
 fn voxel_color(info: HitInfo) -> vec4<f32> {
-    //let voxel_type = get_voxel(info.voxel);
-    let voxel_type = 1; // hardcode to 1 aka grass for now
+    let voxel_type = (voxel_data[info.voxel_index / 4u] >> ((info.voxel_index % 4u) * 8u)) & 0xFFu;
 
     let n = info.hit_normal;
     var plane: vec2<i32>;
@@ -25,11 +24,11 @@ fn voxel_color(info: HitInfo) -> vec4<f32> {
         plane = vec2<i32>(info.voxel.x, 15 - info.voxel.y % 16);
     }
 
-    const TILE: i32 = 16;
-    let tiles_per_row = i32(textureDimensions(atlas).x) / TILE;
-    let tile = vec2<i32>(voxel_type % tiles_per_row, voxel_type / tiles_per_row) * TILE;
+    const TILE: u32 = 16;
+    let tiles_per_row = textureDimensions(atlas).x / TILE;
+    let tile = vec2<u32>(voxel_type % tiles_per_row, voxel_type / tiles_per_row) * TILE;
 
-    let texel = tile + plane % TILE;
+    let texel = tile + vec2<u32>(plane) % TILE;
     let albedo = textureLoad(atlas, texel, 0).rgb;
 
     let roughness = 0.85;

@@ -3,7 +3,13 @@ use crate::{
         constants::{BRICK_SIZE, CHUNK_SIZE},
         flatten,
     },
-    world::ChunkPos,
+    world::{
+        ChunkPos,
+        voxel::{
+            VoxelData, VoxelType,
+            types::{AIR, GRASS},
+        },
+    },
 };
 use fastnoise2::{
     SafeNode,
@@ -20,7 +26,7 @@ pub const CHUNK_SIZE_IN_VOXELS: USizeVec3 = USizeVec3::new(
 
 #[derive(Debug, Default, PartialEq, Eq, Hash)]
 pub struct Chunk {
-    pub voxels: Vec<u32>,
+    pub voxels: Vec<VoxelData>,
 }
 
 impl Chunk {
@@ -49,14 +55,17 @@ impl Chunk {
         });
 
         let mut voxels =
-            vec![0; CHUNK_SIZE_IN_VOXELS.x * CHUNK_SIZE_IN_VOXELS.y * CHUNK_SIZE_IN_VOXELS.z];
+            vec![
+                VoxelData::new(AIR);
+                CHUNK_SIZE_IN_VOXELS.x * CHUNK_SIZE_IN_VOXELS.y * CHUNK_SIZE_IN_VOXELS.z
+            ];
 
         for z in 0..CHUNK_SIZE_IN_VOXELS.z {
             for x in 0..CHUNK_SIZE_IN_VOXELS.x {
                 let height =
                     (noise_out[z * chunk_voxels_x + x] as usize).min(CHUNK_SIZE_IN_VOXELS.y);
                 for y in 0..height {
-                    voxels[Self::index(x, y, z)] = 1;
+                    voxels[Self::index(x, y, z)] = VoxelData::new(GRASS);
                 }
             }
         }
@@ -75,13 +84,13 @@ impl Chunk {
     }
 
     #[inline]
-    pub fn get(&self, x: usize, y: usize, z: usize) -> u32 {
+    pub fn get(&self, x: usize, y: usize, z: usize) -> VoxelData {
         self.voxels[Self::index(x, y, z)]
     }
 
     #[inline]
-    pub fn set(&mut self, x: usize, y: usize, z: usize, voxel: u32) {
-        self.voxels[Self::index(x, y, z)] = voxel;
+    pub fn set(&mut self, x: usize, y: usize, z: usize, voxel: VoxelType) {
+        self.voxels[Self::index(x, y, z)] = VoxelData::new(voxel);
     }
 
     pub fn build_collider(&self, pos: ChunkPos) -> Collider {
@@ -90,7 +99,7 @@ impl Chunk {
             for y in 0..CHUNK_SIZE_IN_VOXELS.y {
                 for x in 0..CHUNK_SIZE_IN_VOXELS.x {
                     let idx = Self::index(x, y, z);
-                    if self.voxels[idx] != 0 {
+                    if self.voxels[idx].is_solid() {
                         solid.push(IVec3::new(x as i32, y as i32, z as i32));
                     }
                 }

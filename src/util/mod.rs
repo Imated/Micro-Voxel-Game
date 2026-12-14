@@ -1,6 +1,5 @@
 use glam::{UVec3, ivec3};
-use std::{collections::HashSet, fmt::Debug, process::abort};
-use tracing::error;
+use std::collections::HashSet;
 
 use crate::{
     util::constants::{WORLD_SIZE, WORLD_SIZE_HALF},
@@ -38,17 +37,4 @@ pub fn get_chunks_in_radius(center: ChunkPos, radius: i32) -> HashSet<ChunkPos> 
     }
 
     chunks
-}
-
-pub trait ResultExt<T> {
-    fn unwrap_or_abort<S: Into<String> + Debug>(self, msg: S) -> T;
-}
-
-impl<T, E: Debug> ResultExt<T> for Result<T, E> {
-    fn unwrap_or_abort<S: Into<String> + Debug>(self, msg: S) -> T {
-        self.unwrap_or_else(|err| {
-            error!("{msg:?} Error: {err:?}");
-            abort()
-        })
-    }
 }

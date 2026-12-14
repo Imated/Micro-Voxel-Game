@@ -4,9 +4,10 @@ use crate::rendering::context::RenderContext;
 use crate::util::constants::WORLD_SIZE;
 use crate::util::thread::ThreadPool;
 use crate::util::torodial_pos;
-use crate::world::render::brick::Brick;
+use crate::world::render::brick::{BRICK_VOLUME, Brick};
 use crate::world::render::brick_pool::BrickPool;
 use crate::world::render::gpu_chunk::GpuChunk;
+use crate::world::voxel::VoxelData;
 use crate::world::{ChunkPos, WorldEvent};
 use glam::IVec3;
 use std::sync::Arc;
@@ -14,12 +15,13 @@ use wgpu::{BindGroup, BindGroupLayout, ShaderStages};
 
 pub struct WorldRenderer {
     context: RenderContext,
-    thread_pool: ThreadPool<ChunkPos, Vec<(usize, Brick)>>,
+    thread_pool: ThreadPool<ChunkPos, Vec<(usize, Brick, [VoxelData; BRICK_VOLUME])>>,
 
     pub brick_pool: BrickPool,
     chunk_grid: Box<[GpuChunk]>,
     chunks: TypedArrayBuffer<GpuChunk>,
     window: TypedBuffer<[i32; 4]>,
+
     center: ChunkPos,
     chunks_layout: BindGroupLayout,
     chunks_bind_group: BindGroup,
@@ -43,7 +45,8 @@ impl WorldRenderer {
             ShaderStages::COMPUTE,
             [
                 chunks.binding_type(),
-                brick_pool.binding_type(),
+                brick_pool.brick_buffer().binding_type(),
+                brick_pool.voxel_buffer().binding_type(),
                 window.binding_type(),
             ],
         );
@@ -51,7 +54,12 @@ impl WorldRenderer {
             &context,
             "World Renderer",
             &chunks_layout,
-            [chunks.binding(), brick_pool.binding(), window.binding()],
+            [
+                chunks.binding(),
+                brick_pool.brick_binding(),
+                brick_pool.voxel_binding(),
+                window.binding(),
+            ],
         );
 
         Self {
@@ -138,7 +146,8 @@ impl WorldRenderer {
             &self.chunks_layout,
             [
                 self.chunks.binding(),
-                self.brick_pool.binding(),
+                self.brick_pool.brick_binding(),
+                self.brick_pool.voxel_binding(),
                 self.window.binding(),
             ],
         )

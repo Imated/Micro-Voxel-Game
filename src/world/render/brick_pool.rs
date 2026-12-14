@@ -1,29 +1,20 @@
-use std::ops::{Deref, DerefMut};
+use wgpu::BindingResource;
 
 use crate::{
     rendering::{buffer::TypedArrayBuffer, context::RenderContext},
     util::free_list::FreeList,
-    world::render::brick::Brick,
+    world::{
+        render::brick::{BRICK_VOLUME, Brick},
+        voxel::VoxelData,
+    },
 };
 
 pub struct BrickPool {
     pool: FreeList<Brick>,
-    buffer: TypedArrayBuffer<Brick>,
+    brick_buffer: TypedArrayBuffer<Brick>,
+    voxels: Vec<[VoxelData; BRICK_VOLUME]>,
+    voxel_buffer: TypedArrayBuffer<[VoxelData; BRICK_VOLUME]>,
     dirty: Vec<usize>,
-}
-
-impl DerefMut for BrickPool {
-    fn deref_mut(&mut self) -> &mut Self::Target {
-        &mut self.buffer
-    }
-}
-
-impl Deref for BrickPool {
-    type Target = TypedArrayBuffer<Brick>;
-
-    fn deref(&self) -> &Self::Target {
-        &self.buffer
-    }
 }
 
 impl BrickPool {
@@ -31,20 +22,31 @@ impl BrickPool {
     pub fn new(context: &RenderContext) -> Self {
         let mut pool = FreeList::default();
         pool.push(Brick::default()); // index 0 always empty
-        let buffer = TypedArrayBuffer::with_capacity_storage(context.clone(), 1 << 20);
-        buffer.update_range(0, &pool);
+        let voxels = vec![[VoxelData::EMPTY; BRICK_VOLUME]];
+
+        let brick_buffer = TypedArrayBuffer::with_capacity_storage(context.clone(), 1 << 20);
+        let voxel_buffer = TypedArrayBuffer::with_capacity_storage(context.clone(), 1 << 16);
+        brick_buffer.update_range(0, &pool);
+        voxel_buffer.update_range(0, &voxels);
 
         Self {
             pool,
-            buffer,
+            brick_buffer,
             dirty: vec![],
+            voxels,
+            voxel_buffer,
         }
     }
 
-    pub fn push(&mut self, data: Brick) -> usize {
-        let index = self.pool.push(data);
-        self.dirty.push(index);
-        index
+    pub fn push(&mut self, data: Brick, voxels: [VoxelData; BRICK_VOLUME]) -> usize {
+        let slot = self.pool.push(data);
+        if slot >= self.voxels.len() {
+            self.voxels
+                .resize(slot + 1, [VoxelData::EMPTY; BRICK_VOLUME]);
+        }
+        self.voxels[slot] = voxels;
+        self.dirty.push(slot);
+        slot
     }
 
     pub fn free(&mut self, index: usize) {
@@ -56,9 +58,13 @@ impl BrickPool {
         if self.dirty.is_empty() {
             return false;
         }
-        if self.pool.len() > self.buffer.capacity() {
+
+        let len = self.pool.len();
+        if len > self.brick_buffer.capacity() || len > self.voxel_buffer.capacity() {
             self.dirty.clear();
-            return self.buffer.update(&self.pool);
+            let a = self.brick_buffer.update(&self.pool);
+            let b = self.voxel_buffer.update(&self.voxels[..len]);
+            return a | b;
         }
 
         self.dirty.sort_unstable();
@@ -76,11 +82,30 @@ impl BrickPool {
             }
             let end = end.min(len);
             if start < end {
-                self.buffer.update_range(start, &self.pool[start..end]);
+                self.brick_buffer
+                    .update_range(start, &self.pool[start..end]);
+                self.voxel_buffer
+                    .update_range(start, &self.voxels[start..end]);
             }
         }
 
         self.dirty.clear();
         false
+    }
+
+    pub const fn brick_buffer(&self) -> &TypedArrayBuffer<Brick> {
+        &self.brick_buffer
+    }
+
+    pub const fn voxel_buffer(&self) -> &TypedArrayBuffer<[VoxelData; BRICK_VOLUME]> {
+        &self.voxel_buffer
+    }
+
+    pub fn brick_binding(&self) -> BindingResource<'_> {
+        self.brick_buffer.binding()
+    }
+
+    pub fn voxel_binding(&self) -> BindingResource<'_> {
+        self.voxel_buffer.binding()
     }
 }
