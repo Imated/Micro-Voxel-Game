@@ -48,5 +48,9 @@ lto = "thin"
 codegen-units = 1
 panic = "abort"
 
+[profile.profiling]
+inherits = "release"
+debug = true
+
 [profile.dev.package."*"]
 opt-level = 3

@@ -1,11 +1,11 @@
-import package::types::{Ray, HitInfo};
-import package::constants::{INFINITY, EPSILON, PI, SUN_DIR};
+import package::types::{HitInfo, Ray};
+import package::constants::{EPSILON, INFINITY, PI, SUN_DIR};
 import package::bindings::{camera, voxel_data};
 import package::ray::create_ray;
 import package::trace::trace_ray;
-import package::brdf::{D, G, F};
+import package::brdf::{D, F, G};
 import package::ao::compute_ao;
-import package::helpers::{hsv_to_rgb,rgb_to_hsv, hash33};
+import package::helpers::{hash33, hsv_to_rgb, rgb_to_hsv};
 import package::world::grid_offset;
 
 fn shadow_color(p: vec3<f32>, n: vec3<f32>, l: vec3<f32>) -> f32 {
@@ -20,11 +20,12 @@ fn voxel_color(info: HitInfo) -> vec4<f32> {
     let noise = hash33(vec3<f32>(info.voxel) - grid_offset()) * 2.0 - 1.0;
     var hsv = rgb_to_hsv(pow(albedo, vec3(2.2)));
 
-    let hue_strength = 0.03;
-    let val_strength = 0.07;
+    let hue_strength = 0.02;
+    let sat_strength = 0.15;
+    let val_strength = 0.05;
 
     hsv.x = fract(hsv.x + noise.x * hue_strength);
-    hsv.y = clamp(hsv.y + noise.y * (val_strength * 0.5), 0.0, 1.0);
+    hsv.y = clamp(hsv.y + noise.y * (sat_strength * 0.5), 0.0, 1.0);
     hsv.z = clamp(hsv.z + noise.z * val_strength, 0.0, 1.0);
 
     albedo = hsv_to_rgb(hsv);
