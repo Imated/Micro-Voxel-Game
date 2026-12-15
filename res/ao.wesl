@@ -1,5 +1,37 @@
 import package::types::HitInfo;
-import package::world::{get_voxel, grid_offset};
+import package::world::{
+    chunk_loaded,
+    chunk_slot,
+    flatten,
+    get_voxel,
+    get_voxel_in_brick,
+    grid_offset
+};
+import package::bindings::{brick_pool, chunks};
+import package::constants::{
+    BRICK_MASK,
+    BRICK_SHIFT,
+    BRICK_SIZE,
+    CHUNK_SIZE,
+    CHUNK_VOXEL_SHIFT,
+    WORLD_SIZE,
+    WORLD_VOXELS
+};
+
+fn get_ao_voxel(
+    offset: vec3<i32>,
+    brick_index: u32,
+    base: vec3<i32>,
+    base_local: vec3<i32>,
+    exists: bool,
+) -> bool {
+    let local = base_local + offset;
+    if any(local < vec3(0)) || any(local >= vec3(8)) {
+        return get_voxel(base + offset);
+    }
+
+    return exists && get_voxel_in_brick(local, brick_index);
+}
 
 fn compute_ao(info: HitInfo) -> f32 {
     let n = info.hit_normal;
@@ -12,27 +44,48 @@ fn compute_ao(info: HitInfo) -> f32 {
     var fa: f32;
     var fb: f32;
     if abs(n.x) > 0.5 {
-        da_pos = vec3<i32>(0, 1, 0); db_pos = vec3<i32>(0, 0, 1);
-        fa = local_frac.y; fb = local_frac.z;
+        da_pos = vec3<i32>(0, 1, 0);
+        db_pos = vec3<i32>(0, 0, 1);
+        fa = local_frac.y;
+        fb = local_frac.z;
     } else if abs(n.y) > 0.5 {
-        da_pos = vec3<i32>(1, 0, 0); db_pos = vec3<i32>(0, 0, 1);
-        fa = local_frac.x; fb = local_frac.z;
+        da_pos = vec3<i32>(1, 0, 0);
+        db_pos = vec3<i32>(0, 0, 1);
+        fa = local_frac.x;
+        fb = local_frac.z;
     } else {
-        da_pos = vec3<i32>(1, 0, 0); db_pos = vec3<i32>(0, 1, 0);
-        fa = local_frac.x; fb = local_frac.y;
+        da_pos = vec3<i32>(1, 0, 0);
+        db_pos = vec3<i32>(0, 1, 0);
+        fa = local_frac.x;
+        fb = local_frac.y;
     }
     let da_neg = -da_pos;
     let db_neg = -db_pos;
     let base = info.voxel + n_off;
+    let base_local = base & vec3<i32>(BRICK_MASK);
 
-    let left1 = get_voxel(base + da_neg);
-    let right1 = get_voxel(base + da_pos);
-    let left2 = get_voxel(base + db_neg);
-    let right2 = get_voxel(base + db_pos);
-    let diag1 = get_voxel(base + da_neg + db_neg);
-    let diag2 = get_voxel(base + da_pos + db_neg);
-    let diag3 = get_voxel(base + da_neg + db_pos);
-    let diag4 = get_voxel(base + da_pos + db_pos);
+    var exists = all(base >= vec3(0)) && all(base < WORLD_VOXELS);
+    let chunk_index = chunk_slot(vec3<i32>(vec3<u32>(base) >> vec3<u32>(CHUNK_VOXEL_SHIFT)));
+    if !chunk_loaded(chunk_index) {
+        exists = false; // chunk doesnt exist/isnt loaded
+    }
+
+    let brick_cell = (vec3<u32>(base) >> vec3<u32>(BRICK_SHIFT)) & vec3<u32>(u32(CHUNK_SIZE - 1));
+    let brick_slot = flatten(brick_cell, vec3<u32>(u32(CHUNK_SIZE)));
+    if ((chunks[chunk_index].brick_mask[brick_slot >> 5u] >> (brick_slot & 31u)) & 1u) == 0u {
+        exists = false; // brick doesnt exist/isnt loaded
+    }
+
+    let brick_index = chunks[chunk_index].brick_indices[brick_slot];
+
+    let left1 = get_ao_voxel(da_neg, brick_index, base, base_local, exists);
+    let right1 = get_ao_voxel(da_pos, brick_index, base, base_local, exists);
+    let left2 = get_ao_voxel(db_neg, brick_index, base, base_local, exists);
+    let right2 = get_ao_voxel(db_pos, brick_index, base, base_local, exists);
+    let diag1 = get_ao_voxel(da_neg + db_neg, brick_index, base, base_local, exists);
+    let diag2 = get_ao_voxel(da_pos + db_neg, brick_index, base, base_local, exists);
+    let diag3 = get_ao_voxel(da_neg + db_pos, brick_index, base, base_local, exists);
+    let diag4 = get_ao_voxel(da_pos + db_pos, brick_index, base, base_local, exists);
 
     let ao00 = ao_corner(left1, left2, diag1);
     let ao10 = ao_corner(right1, left2, diag2);
@@ -48,7 +101,9 @@ fn compute_ao(info: HitInfo) -> f32 {
 
 fn ao_corner(s1: bool, s2: bool, cd: bool) -> f32 {
     // Full occlusion if both side voxels are solid (corner case).
-    if (s1 && s2) { return 0.35; }
+    if s1 && s2 {
+        return 0.35;
+    }
     let cnt = i32(s1) + i32(s2) + i32(cd);
     return 1.0 - f32(cnt) * 0.22;
 }

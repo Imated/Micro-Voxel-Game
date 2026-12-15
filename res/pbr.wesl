@@ -1,8 +1,8 @@
 import package::types::{HitInfo, Ray};
-import package::constants::{EPSILON, INFINITY, PI, SUN_DIR};
+import package::constants::{EPSILON, INFINITY, PI, SUN_DIR, WORLD_VOXELS};
 import package::bindings::{camera, voxel_data};
 import package::ray::create_ray;
-import package::trace::trace_ray;
+import package::trace::{trace_ray, trace_shadow_ray};
 import package::brdf::{D, F, G};
 import package::ao::compute_ao;
 import package::helpers::{hash33, hsv_to_rgb, rgb_to_hsv};
@@ -15,8 +15,17 @@ import lygia::color::space::{
 };
 
 fn shadow_color(p: vec3<f32>, n: vec3<f32>, l: vec3<f32>) -> f32 {
-    let hit = trace_ray(create_ray(p + n * 0.01, l));
-    return select(0.0, 1.0, hit.t == INFINITY);
+    let ray = create_ray(p + n * 0.01, l);
+    let offset = grid_offset();
+    let inside = all(ray.origin >= -offset) && all(ray.origin < vec3<f32>(WORLD_VOXELS) - offset);
+    var hit: bool;
+    if inside {
+        hit = trace_shadow_ray(ray);
+    } else {
+        hit = trace_ray(ray).t == INFINITY;
+    }
+    //return select(0.0, 1.0, hit.t >= dist_to_light - 0.01);
+    return select(0.0, 1.0, !hit);
 }
 
 fn voxel_color(info: HitInfo) -> vec4<f32> {

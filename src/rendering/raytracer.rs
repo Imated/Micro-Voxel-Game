@@ -88,8 +88,8 @@ impl Raytracer {
         compute_pass.set_bind_group(1, camera, &[]);
         compute_pass.set_bind_group(2, &self.bind_group, &[]);
         compute_pass.dispatch_workgroups(
-            self.output_width.div_ceil(16),
-            self.output_height.div_ceil(16),
+            self.output_width.div_ceil(8),
+            self.output_height.div_ceil(8),
             1,
         );
 
