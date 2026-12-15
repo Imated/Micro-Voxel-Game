@@ -7,6 +7,12 @@ import package::brdf::{D, F, G};
 import package::ao::compute_ao;
 import package::helpers::{hash33, hsv_to_rgb, rgb_to_hsv};
 import package::world::grid_offset;
+import lygia::color::space::{
+    lab2lch::lab2lch,
+    lch2lab::lch2lab,
+    oklab2rgb::oklab2rgb,
+    srgb2oklab::srgb2oklab
+};
 
 fn shadow_color(p: vec3<f32>, n: vec3<f32>, l: vec3<f32>) -> f32 {
     let hit = trace_ray(create_ray(p + n * 0.01, l));
@@ -18,17 +24,17 @@ fn voxel_color(info: HitInfo) -> vec4<f32> {
 
     var albedo = vec3<f32>(106.0, 136.0, 91.0) / 255.0;
     let noise = hash33(vec3<f32>(info.voxel) - grid_offset()) * 2.0 - 1.0;
-    var hsv = rgb_to_hsv(pow(albedo, vec3(2.2)));
+    var lch = lab2lch(srgb2oklab(albedo));
 
-    let hue_strength = 0.02;
-    let sat_strength = 0.15;
-    let val_strength = 0.05;
+    let lightness_strength = 0.03;
+    let chroma_strength = 0.15;
+    let hue_strength_degrees = 4.5;
 
-    hsv.x = fract(hsv.x + noise.x * hue_strength);
-    hsv.y = clamp(hsv.y + noise.y * (sat_strength * 0.5), 0.0, 1.0);
-    hsv.z = clamp(hsv.z + noise.z * val_strength, 0.0, 1.0);
+    lch.x = clamp(lch.x + noise.z * lightness_strength, 0.0, 1.0);
+    lch.y = max(lch.y * (1.0 + noise.y * chroma_strength), 0.0);
+    lch.z += noise.x * hue_strength_degrees;
 
-    albedo = hsv_to_rgb(hsv);
+    albedo = max(oklab2rgb(lch2lab(lch)), vec3(0.0));
 
     let roughness = 0.85;
     let F0 = vec3<f32>(0.04);

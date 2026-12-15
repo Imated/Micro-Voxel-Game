@@ -2,11 +2,10 @@ import package::constants::INFINITY;
 import package::bindings::output;
 import package::ray::camera_ray;
 import package::trace::trace_ray;
-import package::pbr::{voxel_color, sky};
+import package::pbr::{sky, voxel_color};
 
-@compute
-@workgroup_size(16, 16)
-fn main(@builtin(global_invocation_id)id: vec3<u32>) {
+@compute @workgroup_size(16, 16)
+fn main(@builtin(global_invocation_id) id: vec3<u32>) {
     let size = textureDimensions(output);
 
     if id.x >= size.x || id.y >= size.y {

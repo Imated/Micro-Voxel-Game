@@ -10,7 +10,11 @@ use std::{
     time::Duration,
 };
 use tracing::{error, info};
-use wesl::Compiler;
+use wesl::{
+    Compiler,
+    resolver::{FileResolver, Router},
+    syntax::{ModulePath, PathOrigin},
+};
 use wgpu::{
     BindGroupLayout, BlendState, ColorTargetState, ColorWrites, ComputePipeline,
     ComputePipelineDescriptor, ErrorFilter, FragmentState, MultisampleState,
@@ -178,8 +182,20 @@ impl<P: Pipeline + Send + Sync + 'static> HotReloadPipeline<P> {
 }
 
 fn make_wesl_shader(context: &RenderContext, path: &str) -> anyhow::Result<ShaderModule> {
-    let compiler = Compiler::default();
-    let src = compiler.compile(format!("res/{path}"))?.to_string();
+    let mut router = Router::new();
+    router.mount_resolver(
+        ModulePath::new(PathOrigin::Package("lygia".into()), vec![]),
+        FileResolver::new("vendor/lygia"),
+    );
+    router.mount_fallback_resolver(FileResolver::new("res"));
+
+    let mut compiler = Compiler::default().with_resolver(router);
+    // lygia doesn't annotate declarations with `public`, and package imports require it.
+    compiler.options.visibility = false;
+    let name = path.trim_end_matches(".wesl").trim_end_matches(".wgsl");
+    let main = ModulePath::new(PathOrigin::Absolute, vec![name.to_string()]);
+    let src = compiler.compile_module(&main)?.to_string();
+
     let guard = context.device.push_error_scope(ErrorFilter::Validation);
     let shader = context.device.create_shader_module(ShaderModuleDescriptor {
         label: None,
