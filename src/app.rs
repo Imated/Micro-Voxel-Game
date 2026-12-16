@@ -1,6 +1,8 @@
 use crate::camera::{Camera, player_camera_binding};
 use crate::debug_ui::DebugUI;
-use crate::ecs::components::{CharacterController, ChunkLoader, InputHandler, Transform};
+use crate::ecs::components::{
+    CharacterController, ChunkLoader, InputHandler, PointLight, Transform,
+};
 use crate::ecs::systems::{update_camera, update_chunks, update_player_movement};
 use crate::physics::PhysicsManager;
 use crate::rendering::Renderer;
@@ -42,7 +44,7 @@ impl App {
         let camera = Camera::new(&context);
         let world_renderer = WorldRenderer::new(context.clone());
         let debug_ui = DebugUI::new(&context)?;
-        let renderer = Renderer::new(
+        let mut renderer = Renderer::new(
             context,
             Arc::clone(&window),
             camera.layout(),
@@ -84,6 +86,21 @@ impl App {
                 },
             },
         ));
+
+        entity_world.spawn((
+            Transform {
+                position: player_spawn_pos,
+                rotation: Vec3::ZERO,
+            },
+            PointLight {
+                color: Vec3::new(1.0, 0.78, 0.55),
+                intensity: 350.0 * VOXELS_PER_METER * VOXELS_PER_METER,
+                radius: 100.0 * VOXELS_PER_METER,
+            },
+        ));
+
+        // update light sources once at start, later also update whenever a block changes or smth
+        renderer.update(&entity_world);
 
         // oh yea lods wen
 

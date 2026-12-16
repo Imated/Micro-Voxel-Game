@@ -1,6 +1,6 @@
-import package::types::{HitInfo, Ray};
+import package::types::{HitInfo, PointLight, Ray};
 import package::constants::{EPSILON, INFINITY, PI, SUN_DIR, WORLD_VOXELS};
-import package::bindings::{camera, voxel_data};
+import package::bindings::{camera, lights, voxel_data};
 import package::ray::create_ray;
 import package::trace::{trace_ray, trace_shadow_ray};
 import package::brdf::{D, F, G};
@@ -14,18 +14,13 @@ import lygia::color::space::{
     srgb2oklab::srgb2oklab
 };
 
-fn shadow_color(p: vec3<f32>, n: vec3<f32>, l: vec3<f32>) -> f32 {
+fn shadow_color(p: vec3<f32>, n: vec3<f32>, l: vec3<f32>, dist_to_light: f32) -> f32 {
     let ray = create_ray(p + n * 0.01, l);
     let offset = grid_offset();
     let inside = all(ray.origin >= -offset) && all(ray.origin < vec3<f32>(WORLD_VOXELS) - offset);
-    var hit: bool;
-    if inside {
-        hit = trace_shadow_ray(ray);
-    } else {
-        hit = trace_ray(ray).t == INFINITY;
-    }
-    //return select(0.0, 1.0, hit.t >= dist_to_light - 0.01);
-    return select(0.0, 1.0, !hit);
+    var hit = trace_ray(ray);
+    return select(0.0, 1.0, hit.t >= dist_to_light - 0.01);
+    //return select(0.0, 1.0, hit);
 }
 
 fn voxel_color(info: HitInfo) -> vec4<f32> {
@@ -48,23 +43,50 @@ fn voxel_color(info: HitInfo) -> vec4<f32> {
     let roughness = 0.85;
     let F0 = vec3<f32>(0.04);
 
-    let light_color = vec3<f32>(1.0, 0.95, 0.85) * 2.5;
+    let N = normalize(info.hit_normal);
+    let V = normalize(camera.position.xyz - info.hit_point);
+
     let sky_color = vec3<f32>(0.75, 1.0, 1.0) * 0.7;
     let ground_color = vec3<f32>(0.25, 0.22, 0.18) * 0.4;
+    let sky_weight = 0.5 + 0.5 * N.y;
+    let world_ambient = mix(ground_color, sky_color, sky_weight);
 
-    let N = normalize(info.hit_normal);
-    let L = normalize(SUN_DIR);
-    let V = normalize(camera.position.xyz - info.hit_point);
+    let sun_color = vec3<f32>(1.0, 0.95, 0.85) * 2.5;
+    let sun_dir = normalize(SUN_DIR);
+    var outgoing_light = shade(info, N, V, sun_dir, sun_color, albedo, roughness, F0, INFINITY);
+    for(var i = 0u; i < arrayLength(&lights); i++) {
+        let light = lights[i];
+        let Lvec = light.position - info.hit_point;
+        let dist = length(Lvec);
+        if dist > light.radius {
+            continue;
+        }
+
+        let atten = pow(saturate(1 - pow(dist / light.radius, 4)), 2) / (dist * dist + 1);
+        let radiance = light.color * light.intensity * atten;
+        outgoing_light += shade(info, N, V, Lvec / dist, radiance, albedo, roughness, F0, dist);
+    }
+
+    let ao = compute_ao(info);
+    let ambient = albedo * world_ambient * ao;
+    return vec4<f32>(outgoing_light * ao + ambient, 0.0);
+}
+
+fn shade(
+    info: HitInfo,
+    N: vec3<f32>,
+    V: vec3<f32>,
+    L: vec3<f32>,
+    radiance: vec3<f32>,
+    albedo: vec3<f32>,
+    roughness: f32,
+    F0: vec3<f32>,
+    distance: f32,
+) -> vec3<f32> {
     let H = normalize(V + L);
     let N_dot_L = dot(L, N);
-
-    const AO_DIRECT: f32 = 1.0;
-    let ao = compute_ao(info);
-    let sky_weight = 0.5 + 0.5 * N.y;
-    let ambient = albedo * mix(ground_color, sky_color, sky_weight) * ao;
-
     if N_dot_L <= 0.0 {
-        return vec4<f32>(ambient, 1.0);
+        return vec3(0.0);
     }
 
     let alpha = roughness * roughness;
@@ -78,9 +100,8 @@ fn voxel_color(info: HitInfo) -> vec4<f32> {
     let cook_torrance = cook_torrance_numerator / cook_torrance_denominator;
 
     let BRDF = Kd * lambert + cook_torrance;
-    let shadow = shadow_color(info.hit_point, N, L);
-    let outgoing_light = BRDF * light_color * N_dot_L * shadow * mix(1.0, ao, AO_DIRECT);
-    return vec4<f32>(outgoing_light + ambient, 1.0);
+    let shadow = shadow_color(info.hit_point, N, L, distance);
+    return BRDF * radiance * N_dot_L * shadow;
 }
 
 fn sky(ray: Ray) -> vec4<f32> {

@@ -10,7 +10,7 @@ struct Ray {
     direction: vec3<f32>,
     inv_dir: vec3<f32>,
     step: vec3<i32>,
-};
+}
 
 struct HitInfo {
     hit_point: vec3<f32>,
@@ -40,4 +40,11 @@ struct WorldWindow {
 struct Brick {
     //voxels: array<u32, 512>, allocate in separate buffer latore
     occupancy_mask: array<u32, 16>, // BRICK_SIZE^3 / 32
+}
+
+struct PointLight {
+    position: vec3<f32>,
+    radius: f32,
+    color: vec3<f32>,
+    intensity: f32,
 }

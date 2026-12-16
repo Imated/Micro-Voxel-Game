@@ -10,6 +10,7 @@ use crate::{
         context::RenderContext,
         display::{Display, Frame},
         gui::GuiRenderer,
+        lighting::LightingManager,
         raytracer::Raytracer,
         render_texture::RenderTexture,
     },
@@ -21,6 +22,7 @@ pub mod buffer;
 pub mod context;
 pub mod display;
 pub mod gui;
+pub mod lighting;
 pub mod pipeline;
 pub mod raytracer;
 pub mod render_texture;
@@ -28,6 +30,7 @@ pub mod render_texture;
 pub struct Renderer {
     context: RenderContext,
     display: Display,
+    lighting: LightingManager,
     raytracer: Raytracer,
     blitter: Blitter,
     output: RenderTexture,
@@ -48,13 +51,21 @@ impl Renderer {
             window.inner_size().width,
             window.inner_size().height,
         );
-        let raytracer = Raytracer::new(context.clone(), &output, camera_layout, world_layout)?;
+        let lighting = LightingManager::new(context.clone());
+        let raytracer = Raytracer::new(
+            context.clone(),
+            &output,
+            camera_layout,
+            world_layout,
+            lighting.bind_group_layout(),
+        )?;
         let blitter = Blitter::new(context.clone(), &output, display.surface_format())?;
         let gui = GuiRenderer::new(context.clone(), window.clone(), display.surface_format());
 
         Ok(Self {
             context,
             display,
+            lighting,
             raytracer,
             blitter,
             output,
@@ -67,6 +78,10 @@ impl Renderer {
         self.display.acquire_frame()
     }
 
+    pub fn update(&mut self, entity_world: &hecs::World) {
+        self.lighting.update_light_sources(entity_world);
+    }
+
     pub fn draw(
         &self,
         frame: &mut Frame,
@@ -74,8 +89,13 @@ impl Renderer {
         camera: &BindGroup,
         profiler: &GpuProfiler,
     ) -> anyhow::Result<()> {
-        self.raytracer
-            .raytrace_pass(frame, camera, world_renderer, profiler)?;
+        self.raytracer.raytrace_pass(
+            frame,
+            camera,
+            world_renderer,
+            self.lighting.bind_group(),
+            profiler,
+        )?;
         self.blitter.blit(frame, profiler)?;
         Ok(())
     }

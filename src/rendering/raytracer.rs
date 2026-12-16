@@ -25,6 +25,7 @@ impl Raytracer {
         output: &RenderTexture,
         camera_layout: &BindGroupLayout,
         world_layout: &BindGroupLayout,
+        lighting_layout: &BindGroupLayout,
     ) -> anyhow::Result<Self> {
         let bind_group_layout = layout(
             &context,
@@ -45,7 +46,12 @@ impl Raytracer {
         let pipeline = HotReloadPipeline::new(
             &context,
             "raytracer",
-            &[world_layout, camera_layout, &bind_group_layout],
+            &[
+                world_layout,
+                camera_layout,
+                &bind_group_layout,
+                lighting_layout,
+            ],
             (),
         )?;
 
@@ -75,6 +81,7 @@ impl Raytracer {
         frame: &mut Frame,
         camera: &BindGroup,
         world_renderer: &WorldRenderer,
+        lighting: &BindGroup,
         profiler: &GpuProfiler,
     ) -> anyhow::Result<()> {
         let mut compute_pass = frame.encoder.begin_compute_pass(&ComputePassDescriptor {
@@ -87,6 +94,7 @@ impl Raytracer {
         compute_pass.set_bind_group(0, world_renderer.bind_group(), &[]);
         compute_pass.set_bind_group(1, camera, &[]);
         compute_pass.set_bind_group(2, &self.bind_group, &[]);
+        compute_pass.set_bind_group(3, lighting, &[]);
         compute_pass.dispatch_workgroups(
             self.output_width.div_ceil(8),
             self.output_height.div_ceil(8),

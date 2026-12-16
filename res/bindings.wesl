@@ -1,4 +1,4 @@
-import package::types::{Camera, Chunk, WorldWindow, Brick};
+import package::types::{Brick, Camera, Chunk, PointLight, WorldWindow};
 
 @group(0) @binding(0)
 var<storage, read> chunks: array<Chunk, 4096>; // 64 * 1 * 64
@@ -14,3 +14,6 @@ var<uniform> camera: Camera;
 
 @group(2) @binding(0)
 var output: texture_storage_2d<rgba16float, write>;
+
+@group(3) @binding(0)
+var<storage, read> lights: array<PointLight>;

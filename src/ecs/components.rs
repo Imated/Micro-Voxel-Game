@@ -108,3 +108,9 @@ pub struct PhysicsBody {
 pub struct CharacterController {
     pub controller: KinematicCharacterController,
 }
+
+pub struct PointLight {
+    pub color: Vec3,
+    pub intensity: f32,
+    pub radius: f32,
+}
