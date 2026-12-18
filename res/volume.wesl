@@ -12,9 +12,7 @@ import package::constants::{
 import package::bindings::{brick_pool, camera, chunks, lights, voxel_data};
 import package::ray::{create_ray, ray_aabb};
 import package::trace::{dda_begin, dda_step, trace_ray};
-import package::brdf::{D, F, G};
 import package::ao::compute_ao;
-import package::helpers::{hash33, hsv_to_rgb, rgb_to_hsv};
 import lygia::generative::random::random2;
 import lygia::math::cubic::cubic2;
 import package::world::{
