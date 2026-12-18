@@ -14,7 +14,9 @@ import package::ray::{create_ray, ray_aabb};
 import package::trace::{dda_begin, dda_step, trace_ray};
 import package::brdf::{D, F, G};
 import package::ao::compute_ao;
-import package::helpers::{hash33, hsv_to_rgb, rgb_to_hsv, value_noise};
+import package::helpers::{hash33, hsv_to_rgb, rgb_to_hsv};
+import lygia::generative::random::random2;
+import lygia::math::cubic::cubic2;
 import package::world::{
     chunk_loaded,
     chunk_slot,
@@ -33,12 +35,23 @@ const CLOUD_BOTTOM_CELL: i32 = i32(CLOUD_BOTTOM / CLOUD_CELL);
 const CLOUD_LAYERS: i32 = 20;
 const CLOUD_FADE_START: f32 = CLOUD_VIEW_DISTANCE * 0.6;
 
+fn cloud_value_noise(p: vec2f) -> f32 {
+    let i = floor(p);
+    let f = fract(p);
+    let u = cubic2(f);
+    return mix(
+            mix(random2(i), random2(i + vec2(1.0, 0.0)), u.x),
+            mix(random2(i + vec2(0.0, 1.0)), random2(i + vec2(1.0, 1.0)), u.x),
+            u.y,
+        );
+}
+
 fn cloud_coverage(xz: vec2f) -> f32 {
     var p = xz / 20.0;
     var sum = 0.0;
     var amp = 0.5;
     for(var i = 0; i < 3; i++) {
-        sum += value_noise(p) * amp;
+        sum += cloud_value_noise(p) * amp;
         p = p * 2.03 + 17.0;
         amp *= 0.5;
     }
@@ -94,9 +107,16 @@ fn march_clouds(ray: Ray, max_t: f32) -> vec4f {
     var transmittance = 1.0;
     var scatter = vec3f(0.0);
 
+    var cached_xz = dda.cell.xz;
+    var coverage = cloud_coverage(vec2f(cached_xz));
+
     loop {
         let cell_exit = min(min(dda.t_max.x, min(dda.t_max.y, dda.t_max.z)), t_exit);
-        let coverage = cloud_coverage(vec2f(dda.cell.xz));
+        if any(dda.cell.xz != cached_xz) {
+            cached_xz = dda.cell.xz;
+            coverage = cloud_coverage(vec2f(cached_xz));
+        }
+
         let h = cell_h(dda.cell.y);
         if coverage > cloud_threshold(h) {
             let seg = cell_exit - dda.t;

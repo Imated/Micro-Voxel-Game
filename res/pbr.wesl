@@ -3,9 +3,7 @@ import package::constants::{EPSILON, INFINITY, PI, SUN_DIR, WORLD_VOXELS};
 import package::bindings::{camera, lights, voxel_data};
 import package::ray::create_ray;
 import package::trace::{trace_ray};
-import package::brdf::{D, F, G};
 import package::ao::compute_ao;
-import package::helpers::{hash33, hsv_to_rgb, rgb_to_hsv};
 import package::world::grid_offset;
 import lygia::color::space::{
     lab2lch::lab2lch,
@@ -13,6 +11,9 @@ import lygia::color::space::{
     oklab2rgb::oklab2rgb,
     srgb2oklab::srgb2oklab
 };
+import lygia::lighting::specular::cookTorrance::specularCookTorrance;
+import lygia::generative::random::random33;
+import lygia::lighting::fresnel::fresnel;
 
 fn shadow_color(p: vec3<f32>, n: vec3<f32>, l: vec3<f32>, dist_to_light: f32) -> f32 {
     let ray = create_ray(p + n * 0.01, l);
@@ -27,7 +28,7 @@ fn voxel_color(info: HitInfo) -> vec4<f32> {
     let voxel_type = (voxel_data[info.voxel_index / 4u] >> ((info.voxel_index % 4u) * 8u)) & 0xFFu;
 
     var albedo = vec3<f32>(106.0, 136.0, 91.0) / 255.0;
-    let noise = hash33(vec3<f32>(info.voxel) - grid_offset()) * 2.0 - 1.0;
+    let noise = random33(vec3<f32>(info.voxel) - grid_offset()) * 2.0 - 1.0;
     var lch = lab2lch(srgb2oklab(albedo));
 
     let lightness_strength = 0.03;
@@ -84,24 +85,22 @@ fn shade(
     distance: f32,
 ) -> vec3<f32> {
     let H = normalize(V + L);
-    let N_dot_L = dot(L, N);
-    if N_dot_L <= 0.0 {
+    let NoL = dot(L, N);
+    if NoL <= 0.0 {
         return vec3(0.0);
     }
+    let NoV = max(dot(N, V), EPSILON);
+    let NoH = saturate(dot(N, H));
+    let LoH = saturate(dot(L, H));
 
     let alpha = roughness * roughness;
 
-    let Ks = F(F0, V, H);
-    let Kd = vec3<f32>(1.0) - Ks;
-    let lambert = albedo / PI;
+    let specular = specularCookTorrance(L, N, H, NoV, NoL, NoH, alpha, F0);
+    let Kd = vec3f(1.0) - fresnel(F0, LoH);
+    let diffuse = Kd * albedo / PI;
 
-    let cook_torrance_numerator = D(alpha, N, H) * G(alpha, N, V, L) * Ks;
-    let cook_torrance_denominator = max(4.0 * max(dot(V, N), 0.0) * N_dot_L, EPSILON);
-    let cook_torrance = cook_torrance_numerator / cook_torrance_denominator;
-
-    let BRDF = Kd * lambert + cook_torrance;
     let shadow = shadow_color(info.hit_point, N, L, distance);
-    return BRDF * radiance * N_dot_L * shadow;
+    return (diffuse + specular) * radiance * NoL * shadow;
 }
 
 fn sky(ray: Ray) -> vec4<f32> {

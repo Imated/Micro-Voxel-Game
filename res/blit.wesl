@@ -3,6 +3,7 @@ import lygia::color::exposure::exposure3;
 import lygia::color::space::rgb2luma::rgb2luma;
 import lygia::color::vibrance::vibrance3;
 import lygia::color::dither::blueNoise::ditherBlueNoise3;
+import lygia::color::whiteBalance::whiteBalance3;
 
 struct VertexOutput {
     @builtin(position) clip_position: vec4<f32>,
@@ -27,8 +28,10 @@ var render_sampler: sampler;
 @fragment
 fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     let hdr = textureSample(render_texture, render_sampler, in.uv).xyz;
+    // white balance
+    let balanced = whiteBalance3(hdr, 0.35, 0.0);
     // tonemap + exposure boost
-    var out = tonemapACES3(exposure3(hdr, 0.2));
+    var out = tonemapACES3(exposure3(balanced, 0.2));
     let luma = rgb2luma(out);
 
     // some random split toning color grading i found somewhere
