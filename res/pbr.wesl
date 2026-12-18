@@ -2,7 +2,7 @@ import package::types::{HitInfo, PointLight, Ray};
 import package::constants::{EPSILON, INFINITY, PI, SUN_DIR, WORLD_VOXELS};
 import package::bindings::{camera, lights, voxel_data};
 import package::ray::create_ray;
-import package::trace::{trace_ray, trace_shadow_ray};
+import package::trace::{trace_ray};
 import package::brdf::{D, F, G};
 import package::ao::compute_ao;
 import package::helpers::{hash33, hsv_to_rgb, rgb_to_hsv};

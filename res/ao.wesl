@@ -30,7 +30,7 @@ fn get_ao_voxel(
         return get_voxel(base + offset);
     }
 
-    return exists && get_voxel_in_brick(local, brick_index);
+    return exists && get_voxel_in_brick(local, brick_index).x != 0u;
 }
 
 fn compute_ao(info: HitInfo) -> f32 {

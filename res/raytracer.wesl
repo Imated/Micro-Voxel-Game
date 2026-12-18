@@ -3,6 +3,7 @@ import package::bindings::output;
 import package::ray::camera_ray;
 import package::trace::trace_ray;
 import package::pbr::{sky, voxel_color};
+import package::volume::march_volumes;
 
 @compute @workgroup_size(8, 8)
 fn main(@builtin(global_invocation_id) id: vec3<u32>) {
@@ -21,5 +22,6 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
     } else {
         color = sky(ray);
     }
+    color = vec4f(march_volumes(ray, info.t, color.rgb), 1.0);
     textureStore(output, vec2<i32>(id.xy), color);
 }

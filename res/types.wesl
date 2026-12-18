@@ -38,7 +38,6 @@ struct WorldWindow {
 }
 
 struct Brick {
-    //voxels: array<u32, 512>, allocate in separate buffer latore
     occupancy_mask: array<u32, 16>, // BRICK_SIZE^3 / 32
 }
 

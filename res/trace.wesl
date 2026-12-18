@@ -1,7 +1,14 @@
 import package::types::{Dda, HitInfo, Ray};
 import package::constants::{BRICK_SIZE, CHUNK_SIZE, INFINITY, WORLD_SIZE, WORLD_VOXELS};
 import package::bindings::{brick_pool, chunks};
-import package::world::{chunk_loaded, chunk_slot, flatten, get_voxel_in_brick, grid_offset};
+import package::world::{
+    chunk_loaded,
+    chunk_slot,
+    flatten,
+    get_brick_in_chunk,
+    get_voxel_in_brick,
+    grid_offset
+};
 import package::ray::ray_aabb;
 
 fn dda_begin(
@@ -61,7 +68,7 @@ fn trace_ray(ray: Ray) -> HitInfo {
             grid_ray,
             t,
             f32(CHUNK_SIZE * BRICK_SIZE),
-            vec3<i32>(0),
+            vec3i(0),
             WORLD_SIZE,
             world_hit.hit_normal,
         );
@@ -70,7 +77,7 @@ fn trace_ray(ray: Ray) -> HitInfo {
         let chunk_index = chunk_slot(chunk.cell);
         if chunk_loaded(chunk_index) {
             let brick_lo = chunk.cell * CHUNK_SIZE;
-            let brick_hi = brick_lo + vec3<i32>(CHUNK_SIZE);
+            let brick_hi = brick_lo + vec3i(CHUNK_SIZE);
             var brick = dda_begin(
                     grid_ray,
                     chunk.t,
@@ -80,24 +87,16 @@ fn trace_ray(ray: Ray) -> HitInfo {
                     chunk.normal,
                 );
             loop {
-                let brick_slot = flatten(
-                        vec3<u32>(brick.cell & vec3<i32>(CHUNK_SIZE - 1)),
-                        vec3<u32>(u32(CHUNK_SIZE)),
-                    );
-                if ((chunks[chunk_index].brick_mask[brick_slot >> 5] >> (brick_slot & 31)) & 1)
-                    != 0 {
-                    let brick_index = chunks[chunk_index].brick_indices[brick_slot];
+                let brick_slot = get_brick_in_chunk(brick.cell, chunk_index);
+                if brick_slot.x != 0u {
+                    let brick_index = chunks[chunk_index].brick_indices[brick_slot.y];
                     let voxel_lo = brick.cell * BRICK_SIZE;
-                    let voxel_hi = voxel_lo + vec3<i32>(BRICK_SIZE);
+                    let voxel_hi = voxel_lo + vec3i(BRICK_SIZE);
                     var voxel = dda_begin(grid_ray, brick.t, 1.0, voxel_lo, voxel_hi, brick.normal);
                     loop {
-                        let bit = flatten(
-                                vec3<u32>(voxel.cell & vec3<i32>(BRICK_SIZE - 1)),
-                                vec3<u32>(u32(BRICK_SIZE)),
-                            );
-                        if ((brick_pool[brick_index].occupancy_mask[bit >> 5] >> (bit & 31)) & 1)
-                            != 0 {
-                            let voxel_index = brick_index * 512u + bit;
+                        let voxel_bit = get_voxel_in_brick(voxel.cell, brick_index);
+                        if voxel_bit.x != 0u {
+                            let voxel_index = brick_index * 512u + voxel_bit.y;
                             return HitInfo(
                                     ray.origin + ray.direction * voxel.t,
                                     voxel.normal,
@@ -123,78 +122,10 @@ fn trace_ray(ray: Ray) -> HitInfo {
         }
 
         chunk = dda_step(chunk, grid_ray, chunk_t_delta);
-        if any(chunk.cell < vec3<i32>(0)) || any(chunk.cell >= WORLD_SIZE) {
+        if any(chunk.cell < vec3i(0)) || any(chunk.cell >= WORLD_SIZE) {
             break;
         }
     }
 
     return miss;
-}
-
-fn trace_shadow_ray(ray: Ray) -> bool {
-    let offset = grid_offset();
-    let chunk_t_delta = abs(ray.inv_dir) * f32(CHUNK_SIZE * BRICK_SIZE);
-    let brick_t_delta = abs(ray.inv_dir) * f32(BRICK_SIZE);
-    let voxel_t_delta = abs(ray.inv_dir);
-
-    let grid_ray = Ray(ray.origin + offset, ray.direction, ray.inv_dir, ray.step);
-    var chunk = dda_begin(
-            grid_ray,
-            0.0,
-            f32(CHUNK_SIZE * BRICK_SIZE),
-            vec3<i32>(0),
-            WORLD_SIZE,
-            vec3<f32>(0.0),
-        );
-
-    loop {
-        let chunk_index = chunk_slot(chunk.cell);
-        if chunk_loaded(chunk_index) {
-            let brick_lo = chunk.cell * CHUNK_SIZE;
-            let brick_hi = brick_lo + vec3<i32>(CHUNK_SIZE);
-            var brick = dda_begin(
-                    grid_ray,
-                    chunk.t,
-                    f32(BRICK_SIZE),
-                    brick_lo,
-                    brick_hi,
-                    chunk.normal,
-                );
-            loop {
-                let brick_slot = flatten(
-                        vec3<u32>(brick.cell & vec3<i32>(CHUNK_SIZE - 1)),
-                        vec3<u32>(u32(CHUNK_SIZE)),
-                    );
-                if ((chunks[chunk_index].brick_mask[brick_slot >> 5] >> (brick_slot & 31)) & 1)
-                    != 0 {
-                    let brick_index = chunks[chunk_index].brick_indices[brick_slot];
-                    let voxel_lo = brick.cell * BRICK_SIZE;
-                    let voxel_hi = voxel_lo + vec3<i32>(BRICK_SIZE);
-                    var voxel = dda_begin(grid_ray, brick.t, 1.0, voxel_lo, voxel_hi, brick.normal);
-                    loop {
-                        if get_voxel_in_brick(voxel.cell, brick_index) {
-                            return true;
-                        }
-
-                        voxel = dda_step(voxel, grid_ray, voxel_t_delta);
-                        if any(voxel.cell < voxel_lo) || any(voxel.cell >= voxel_hi) {
-                            break;
-                        }
-                    }
-                }
-
-                brick = dda_step(brick, grid_ray, brick_t_delta);
-                if any(brick.cell < brick_lo) || any(brick.cell >= brick_hi) {
-                    break;
-                }
-            }
-        }
-
-        chunk = dda_step(chunk, grid_ray, chunk_t_delta);
-        if any(chunk.cell < vec3<i32>(0)) || any(chunk.cell >= WORLD_SIZE) {
-            break;
-        }
-    }
-
-    return false;
 }

@@ -25,9 +25,20 @@ fn chunk_loaded(slot: u32) -> bool {
     return chunks[slot].nonempty != 0;
 }
 
-fn get_voxel_in_brick(pos: vec3<i32>, brick_index: u32) -> bool {
+fn get_brick_in_chunk(pos: vec3<i32>, chunk_index: u32) -> vec2u {
+    let brick_slot = flatten(
+            vec3<u32>(pos & vec3<i32>(CHUNK_SIZE - 1)),
+            vec3<u32>(u32(CHUNK_SIZE)),
+        );
+    return vec2u(
+            (chunks[chunk_index].brick_mask[brick_slot >> 5] >> (brick_slot & 31)) & 1,
+            brick_slot,
+        );
+}
+
+fn get_voxel_in_brick(pos: vec3<i32>, brick_index: u32) -> vec2u {
     let bit = flatten(vec3<u32>(pos) & vec3<u32>(u32(BRICK_SIZE - 1)), vec3<u32>(u32(BRICK_SIZE)));
-    return ((brick_pool[brick_index].occupancy_mask[bit >> 5u] >> (bit & 31u)) & 1u) != 0u;
+    return vec2u((brick_pool[brick_index].occupancy_mask[bit >> 5u] >> (bit & 31u)) & 1u, bit);
 }
 
 fn get_voxel(up: vec3<i32>) -> bool {
@@ -47,7 +58,7 @@ fn get_voxel(up: vec3<i32>) -> bool {
     }
 
     let brick_index = chunks[chunk_index].brick_indices[brick_slot];
-    return get_voxel_in_brick(up, brick_index);
+    return get_voxel_in_brick(up, brick_index).x != 0u;
 }
 
 fn get_voxel_world(pos: vec3<f32>) -> bool {
