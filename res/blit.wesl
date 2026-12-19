@@ -36,7 +36,7 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     let shadow_w = (1.0 - luma) * (1.0 - luma);
     let high_w = luma * luma;
     out += shadow_w * vec3(0.0, 0.0, 0.02);
-    out *= vec3<f32>(1.0) + high_w * vec3<f32>(0.08, 0.03, -0.06);
+    out *= vec3<f32>(1.0) + high_w * vec3<f32>(0.04, 0.015, -0.02);
 
     // vignette
     let d = in.uv - 0.5;
