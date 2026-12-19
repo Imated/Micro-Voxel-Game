@@ -165,7 +165,6 @@ fn march_clouds(ray: Ray, max_t: f32) -> vec4f {
 }
 
 fn march_volumes(ray: Ray, max_t: f32, background_color: vec3f) -> vec3f {
-    var light = vec3(0.0);
     let scatter_transmittance = march_clouds(ray, max_t);
     return background_color * scatter_transmittance.w + scatter_transmittance.rgb;
 }

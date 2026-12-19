@@ -5,7 +5,7 @@ use wgpu::{BindGroup, BindGroupLayout, ShaderStages};
 use crate::{
     ecs::components::{PointLight, Transform},
     rendering::{
-        bind::{group, layout},
+        bind::{ShaderResource, group, layout},
         buffer::TypedArrayBuffer,
         context::RenderContext,
     },
@@ -23,6 +23,7 @@ pub struct LightingManager {
     bind_group: BindGroup,
     light_buffer: TypedArrayBuffer<LightUniform>,
     context: RenderContext,
+    dirty: bool,
 }
 
 impl LightingManager {
@@ -48,10 +49,16 @@ impl LightingManager {
             bind_group,
             light_buffer,
             context,
+            dirty: true,
         }
     }
 
     pub fn update_light_sources(&mut self, entity_world: &hecs::World) {
+        if !self.dirty {
+            return;
+        }
+        self.dirty = false;
+
         let mut lights: Vec<LightUniform> = entity_world
             .query::<(&Transform, &PointLight)>()
             .iter()
@@ -73,12 +80,14 @@ impl LightingManager {
             );
         }
     }
+}
 
-    pub const fn bind_group_layout(&self) -> &BindGroupLayout {
+impl ShaderResource for LightingManager {
+    fn layout(&self) -> &BindGroupLayout {
         &self.layout
     }
 
-    pub const fn bind_group(&self) -> &BindGroup {
+    fn bind_group(&self) -> &BindGroup {
         &self.bind_group
     }
 }

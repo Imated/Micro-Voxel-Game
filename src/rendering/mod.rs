@@ -1,12 +1,8 @@
-use std::{num::NonZeroU32, sync::Arc};
-
-use wgpu::{BindGroup, BindGroupLayout};
-use wgpu_profiler::GpuProfiler;
-use winit::window::Window;
-
 use crate::{
     rendering::{
+        bind::SceneBindings,
         blit::Blitter,
+        camera_manager::CameraManager,
         context::RenderContext,
         display::{Display, Frame},
         gui::GuiRenderer,
@@ -14,11 +10,16 @@ use crate::{
         raytracer::Raytracer,
         render_texture::RenderTexture,
     },
-    world::render::world_renderer::WorldRenderer,
+    world::{World, WorldEvent, render::world_renderer::WorldRenderer},
 };
+use std::{num::NonZeroU32, sync::Arc};
+use wgpu_profiler::GpuProfiler;
+use winit::window::Window;
+
 pub mod bind;
 pub mod blit;
 pub mod buffer;
+pub mod camera_manager;
 pub mod context;
 pub mod display;
 pub mod gui;
@@ -32,6 +33,8 @@ pub struct Renderer {
     display: Display,
     lighting: LightingManager,
     raytracer: Raytracer,
+    world: WorldRenderer,
+    camera_manager: CameraManager,
     blitter: Blitter,
     output: RenderTexture,
     gui: GuiRenderer,
@@ -39,12 +42,7 @@ pub struct Renderer {
 }
 
 impl Renderer {
-    pub fn new(
-        context: RenderContext,
-        window: Arc<Window>,
-        camera_layout: &BindGroupLayout,
-        world_layout: &BindGroupLayout,
-    ) -> anyhow::Result<Self> {
+    pub fn new(context: RenderContext, window: Arc<Window>) -> anyhow::Result<Self> {
         let display = Display::new(context.clone(), &window)?;
         let output = RenderTexture::new(
             &context,
@@ -52,12 +50,16 @@ impl Renderer {
             window.inner_size().height,
         );
         let lighting = LightingManager::new(context.clone());
+        let world = WorldRenderer::new(context.clone());
+        let camera_manager = CameraManager::new(&context);
         let raytracer = Raytracer::new(
             context.clone(),
             &output,
-            camera_layout,
-            world_layout,
-            lighting.bind_group_layout(),
+            &SceneBindings {
+                world: &world,
+                camera: &camera_manager,
+                lighting: &lighting,
+            },
         )?;
         let blitter = Blitter::new(context.clone(), &output, display.surface_format())?;
         let gui = GuiRenderer::new(context.clone(), window.clone(), display.surface_format());
@@ -67,6 +69,8 @@ impl Renderer {
             display,
             lighting,
             raytracer,
+            world,
+            camera_manager,
             blitter,
             output,
             gui,
@@ -78,22 +82,22 @@ impl Renderer {
         self.display.acquire_frame()
     }
 
-    pub fn update(&mut self, entity_world: &hecs::World) {
+    pub fn update(&mut self, entity_world: &hecs::World, world: &World, events: &[WorldEvent]) {
+        self.camera_manager.update(entity_world);
         self.lighting.update_light_sources(entity_world);
+        self.world.set_center(world.center());
+        self.world.update_world_events(events);
+        self.world.update();
     }
 
-    pub fn draw(
-        &self,
-        frame: &mut Frame,
-        world_renderer: &WorldRenderer,
-        camera: &BindGroup,
-        profiler: &GpuProfiler,
-    ) -> anyhow::Result<()> {
+    pub fn draw(&self, frame: &mut Frame, profiler: &GpuProfiler) -> anyhow::Result<()> {
         self.raytracer.raytrace_pass(
             frame,
-            camera,
-            world_renderer,
-            self.lighting.bind_group(),
+            &SceneBindings {
+                world: &self.world,
+                camera: &self.camera_manager,
+                lighting: &self.lighting,
+            },
             profiler,
         )?;
         self.blitter.blit(frame, profiler)?;

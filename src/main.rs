@@ -22,7 +22,6 @@ use winit::window::Fullscreen::Borderless;
 use winit::window::{Window, WindowAttributes, WindowId};
 
 mod app;
-mod camera;
 mod debug_ui;
 mod ecs;
 mod physics;

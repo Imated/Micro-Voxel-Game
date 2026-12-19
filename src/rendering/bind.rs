@@ -4,7 +4,42 @@ use wgpu::{
     ShaderStages, StorageTextureAccess, TextureFormat, TextureSampleType, TextureViewDimension,
 };
 
-use crate::rendering::context::RenderContext;
+use crate::{
+    rendering::{camera_manager::CameraManager, context::RenderContext, lighting::LightingManager},
+    world::render::world_renderer::WorldRenderer,
+};
+
+pub trait ShaderResource {
+    fn layout(&self) -> &BindGroupLayout;
+    fn bind_group(&self) -> &BindGroup;
+}
+
+pub struct SceneBindings<'a> {
+    pub world: &'a WorldRenderer,
+    pub camera: &'a CameraManager,
+    pub lighting: &'a LightingManager,
+}
+
+impl SceneBindings<'_> {
+    fn slots(&self) -> [&dyn ShaderResource; 3] {
+        [self.world, self.camera, self.lighting]
+    }
+
+    pub const COUNT: u32 = 3;
+
+    pub fn layouts(&self) -> Vec<&BindGroupLayout> {
+        self.slots()
+            .into_iter()
+            .map(ShaderResource::layout)
+            .collect()
+    }
+
+    pub fn bind(&self, pass: &mut wgpu::ComputePass<'_>) {
+        for (resource, i) in self.slots().into_iter().zip(0..Self::COUNT) {
+            pass.set_bind_group(i, resource.bind_group(), &[]);
+        }
+    }
+}
 
 pub fn layout(
     context: &RenderContext,

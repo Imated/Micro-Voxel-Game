@@ -1,9 +1,8 @@
-use crate::rendering::bind::{group, layout, storage_texture_2d};
+use crate::rendering::bind::{SceneBindings, group, layout, storage_texture_2d};
 use crate::rendering::context::RenderContext;
 use crate::rendering::display::Frame;
 use crate::rendering::pipeline::HotReloadPipeline;
 use crate::rendering::render_texture::RenderTexture;
-use crate::world::render::world_renderer::WorldRenderer;
 use wgpu::{
     BindGroup, BindGroupLayout, BindingResource, ComputePassDescriptor, ComputePipeline,
     ShaderStages, StorageTextureAccess,
@@ -23,9 +22,7 @@ impl Raytracer {
     pub fn new(
         context: RenderContext,
         output: &RenderTexture,
-        camera_layout: &BindGroupLayout,
-        world_layout: &BindGroupLayout,
-        lighting_layout: &BindGroupLayout,
+        scene: &SceneBindings,
     ) -> anyhow::Result<Self> {
         let bind_group_layout = layout(
             &context,
@@ -43,17 +40,10 @@ impl Raytracer {
             &bind_group_layout,
             [BindingResource::TextureView(&output.output_view)],
         );
-        let pipeline = HotReloadPipeline::new(
-            &context,
-            "raytracer",
-            &[
-                world_layout,
-                camera_layout,
-                &bind_group_layout,
-                lighting_layout,
-            ],
-            (),
-        )?;
+
+        let mut layouts = scene.layouts();
+        layouts.push(&bind_group_layout);
+        let pipeline = HotReloadPipeline::new(&context, "raytracer", &layouts, ())?;
 
         Ok(Self {
             context,
@@ -79,9 +69,7 @@ impl Raytracer {
     pub fn raytrace_pass(
         &self,
         frame: &mut Frame,
-        camera: &BindGroup,
-        world_renderer: &WorldRenderer,
-        lighting: &BindGroup,
+        scene: &SceneBindings,
         profiler: &GpuProfiler,
     ) -> anyhow::Result<()> {
         let mut compute_pass = frame.encoder.begin_compute_pass(&ComputePassDescriptor {
@@ -91,10 +79,8 @@ impl Raytracer {
 
         let mut compute_pass = profiler.scope("Raytracing", &mut compute_pass);
         compute_pass.set_pipeline(&*self.pipeline.acquire()?);
-        compute_pass.set_bind_group(0, world_renderer.bind_group(), &[]);
-        compute_pass.set_bind_group(1, camera, &[]);
-        compute_pass.set_bind_group(2, &self.bind_group, &[]);
-        compute_pass.set_bind_group(3, lighting, &[]);
+        scene.bind(&mut compute_pass);
+        compute_pass.set_bind_group(SceneBindings::COUNT, &self.bind_group, &[]);
         compute_pass.dispatch_workgroups(
             self.output_width.div_ceil(8),
             self.output_height.div_ceil(8),

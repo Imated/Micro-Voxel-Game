@@ -1,17 +1,19 @@
 use std::f32::consts::FRAC_PI_2;
 
 use glam::{Vec2, Vec3Swizzles};
+use hecs::With;
 use rapier3d::{
     math::Pose,
     pipeline::{PhysicsWorld, QueryFilter},
 };
 
 use crate::{
-    camera::Camera,
-    ecs::components::{CharacterController, ChunkLoader, InputHandler, PhysicsBody, Transform},
+    ecs::components::{
+        Camera, CharacterController, ChunkLoader, InputHandler, PhysicsBody, Transform,
+    },
     physics::PhysicsWorldExt,
     util::get_chunks_in_radius,
-    world::{ChunkPos, World, chunk::CHUNK_SIZE_IN_VOXELS, render::world_renderer::WorldRenderer},
+    world::{ChunkPos, World, chunk::CHUNK_SIZE_IN_VOXELS},
 };
 
 pub fn update_player_movement(
@@ -68,8 +70,8 @@ pub fn update_player_movement(
 
 pub fn update_camera(entity_world: &mut hecs::World) {
     const SENSITIVITY: f32 = 0.001;
-    for (transform, camera, input) in
-        entity_world.query_mut::<(&mut Transform, &mut Camera, &mut InputHandler)>()
+    for (transform, input) in
+        entity_world.query_mut::<With<(&mut Transform, &mut InputHandler), &Camera>>()
     {
         transform.rotation.y = input
             .mouse_delta
@@ -87,16 +89,10 @@ pub fn update_camera(entity_world: &mut hecs::World) {
             .rotation
             .x
             .clamp(-FRAC_PI_2 + 0.001, FRAC_PI_2 - 0.001);
-
-        camera.buffer.update(transform.transformation_uniform());
     }
 }
 
-pub fn update_chunks(
-    entity_world: &mut hecs::World,
-    world: &mut World,
-    world_renderer: &mut WorldRenderer,
-) {
+pub fn update_chunks(entity_world: &mut hecs::World, world: &mut World) {
     for (transform, loader) in entity_world.query_mut::<(&Transform, &mut ChunkLoader)>() {
         let mut current_chunk = ChunkPos(
             (transform.position / CHUNK_SIZE_IN_VOXELS.as_vec3())
@@ -121,7 +117,6 @@ pub fn update_chunks(
 
         loader.previous_chunk = current_chunk;
         // TODO: set center ONLY for actual player
-        world_renderer.set_center(current_chunk);
         world.set_center(current_chunk);
     }
 }

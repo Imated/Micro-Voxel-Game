@@ -1,7 +1,6 @@
-use crate::camera::{Camera, player_camera_binding};
 use crate::debug_ui::DebugUI;
 use crate::ecs::components::{
-    CharacterController, ChunkLoader, InputHandler, PointLight, Transform,
+    Camera, CharacterController, ChunkLoader, InputHandler, PointLight, Transform,
 };
 use crate::ecs::systems::{update_camera, update_chunks, update_player_movement};
 use crate::physics::PhysicsManager;
@@ -9,9 +8,7 @@ use crate::rendering::Renderer;
 use crate::rendering::context::RenderContext;
 use crate::util::constants::VOXELS_PER_METER;
 use crate::world::chunk::CHUNK_SIZE_IN_VOXELS;
-use crate::world::render::world_renderer::WorldRenderer;
 use crate::world::{ChunkPos, World};
-use anyhow::Context;
 use glam::{Vec2, Vec3, ivec3};
 use rapier3d::control::{CharacterAutostep, CharacterLength, KinematicCharacterController};
 use rapier3d::dynamics::RigidBodyBuilder;
@@ -27,7 +24,6 @@ pub struct App {
     renderer: Renderer,
     world: World,
     entity_world: hecs::World,
-    world_renderer: WorldRenderer,
     debug_ui: DebugUI,
     physics_world: PhysicsManager,
 
@@ -41,15 +37,8 @@ impl App {
         let world = World::default();
 
         let context = pollster::block_on(RenderContext::new())?;
-        let camera = Camera::new(&context);
-        let world_renderer = WorldRenderer::new(context.clone());
         let debug_ui = DebugUI::new(&context)?;
-        let mut renderer = Renderer::new(
-            context,
-            Arc::clone(&window),
-            camera.layout(),
-            world_renderer.layout(),
-        )?;
+        let renderer = Renderer::new(context, Arc::clone(&window))?;
 
         let mut physics_world = PhysicsManager::new();
 
@@ -65,7 +54,7 @@ impl App {
                 previous_chunk: ChunkPos(ivec3(9999, 9999, 9999)),
             },
             InputHandler::default(),
-            camera,
+            Camera { fov: 67.0 },
             physics_world.add_body(
                 RigidBodyBuilder::kinematic_position_based()
                     .translation(player_spawn_pos)
@@ -99,15 +88,11 @@ impl App {
             },
         ));
 
-        // update light sources once at start, later also update whenever a block changes or smth
-        renderer.update(&entity_world);
-
         // oh yea lods wen
 
         Ok(Self {
             window,
             renderer,
-            world_renderer,
             world,
             speed: 3.0 * VOXELS_PER_METER,
             entity_world,
@@ -124,16 +109,12 @@ impl App {
             self.speed,
         );
         update_camera(&mut self.entity_world);
-        update_chunks(
-            &mut self.entity_world,
-            &mut self.world,
-            &mut self.world_renderer,
-        );
+        update_chunks(&mut self.entity_world, &mut self.world);
 
         let events = self.world.update();
-        self.world_renderer.update_world_events(&events);
+        self.renderer
+            .update(&self.entity_world, &self.world, &events);
         self.physics_world.update_world_events(&events);
-        self.world_renderer.update();
 
         self.debug_ui.update(delta_time);
     }
@@ -146,13 +127,7 @@ impl App {
         let Some(mut frame) = self.renderer.begin_frame() else {
             return Ok(());
         };
-        let camera = player_camera_binding(&self.entity_world).context("No player exists :c")?;
-        self.renderer.draw(
-            &mut frame,
-            &self.world_renderer,
-            &camera,
-            self.debug_ui.profiler(),
-        )?;
+        self.renderer.draw(&mut frame, self.debug_ui.profiler())?;
         self.debug_ui
             .draw(&mut frame, self.renderer.gui(), &mut self.speed)?;
         self.renderer.present(frame);

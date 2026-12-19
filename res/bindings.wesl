@@ -13,7 +13,7 @@ var<uniform> window: WorldWindow;
 var<uniform> camera: Camera;
 
 @group(2) @binding(0)
-var output: texture_storage_2d<rgba16float, write>;
+var<storage, read> lights: array<PointLight>;
 
 @group(3) @binding(0)
-var<storage, read> lights: array<PointLight>;
+var output: texture_storage_2d<rgba16float, write>;

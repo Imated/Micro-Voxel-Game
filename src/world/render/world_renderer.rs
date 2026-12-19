@@ -1,4 +1,4 @@
-use crate::rendering::bind::{group, layout};
+use crate::rendering::bind::{ShaderResource, group, layout};
 use crate::rendering::buffer::{TypedArrayBuffer, TypedBuffer};
 use crate::rendering::context::RenderContext;
 use crate::util::constants::WORLD_SIZE;
@@ -77,6 +77,9 @@ impl WorldRenderer {
     }
 
     pub fn set_center(&mut self, center: ChunkPos) {
+        if self.center == center {
+            return;
+        }
         self.center = center;
         self.window.update(center.0.extend(0).to_array());
     }
@@ -129,16 +132,6 @@ impl WorldRenderer {
         slot
     }
 
-    #[must_use]
-    pub const fn layout(&self) -> &BindGroupLayout {
-        &self.chunks_layout
-    }
-
-    #[must_use]
-    pub const fn bind_group(&self) -> &BindGroup {
-        &self.chunks_bind_group
-    }
-
     fn create_bind_group(&self) -> BindGroup {
         group(
             &self.context,
@@ -151,5 +144,15 @@ impl WorldRenderer {
                 self.window.binding(),
             ],
         )
+    }
+}
+
+impl ShaderResource for WorldRenderer {
+    fn layout(&self) -> &BindGroupLayout {
+        &self.chunks_layout
+    }
+
+    fn bind_group(&self) -> &BindGroup {
+        &self.chunks_bind_group
     }
 }

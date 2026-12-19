@@ -59,6 +59,11 @@ impl Transform {
     }
 }
 
+#[derive(Debug)]
+pub struct Camera {
+    pub fov: f32,
+}
+
 #[derive(Debug, Default, Clone)]
 pub struct InputHandler {
     pub pressed_keys: HashSet<KeyCode>,
