@@ -5,6 +5,8 @@ import package::constants::{
     EPSILON,
     INFINITY,
     PI,
+    SKY_COLOR,
+    SUN_COLOR,
     SUN_DIR,
     WORLD_SIZE,
     WORLD_VOXELS
@@ -118,12 +120,8 @@ fn march_clouds(ray: Ray, max_t: f32) -> vec4f {
         let h = cell_h(dda.cell.y);
         if coverage > cloud_threshold(h) {
             let seg = cell_exit - dda.t;
-
             let od = sun_od(dda.cell, coverage);
-            let sky_color = vec3<f32>(0.75, 1.0, 1.0) * 0.7;
-            let sun_color = vec3<f32>(1.0, 0.95, 0.85);
-
-            let cos_t = dot(ray.direction, normalize(SUN_DIR));
+            let cos_t = dot(ray.direction, SUN_DIR);
 
             var sun_light = 0.0;
             var contribution = 1.0;
@@ -141,7 +139,7 @@ fn march_clouds(ray: Ray, max_t: f32) -> vec4f {
                 g *= 0.5;
             }
 
-            let total_light = sun_color * sun_light + sky_color;
+            let total_light = SUN_COLOR * sun_light + SKY_COLOR;
             let fade = 1.0 - smoothstep(CLOUD_FADE_START, CLOUD_VIEW_DISTANCE, dda.t);
             let step_t = exp(-CLOUD_SIGMA * fade * seg);
 

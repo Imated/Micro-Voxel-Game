@@ -3,6 +3,8 @@ import package::constants::{
     BRICK_SIZE,
     CHUNK_SIZE,
     CHUNK_VOXEL_SHIFT,
+    GROUND_COLOR,
+    SKY_COLOR,
     WORLD_SIZE,
     WORLD_VOXELS
 };
@@ -63,4 +65,9 @@ fn get_voxel(up: vec3<i32>) -> bool {
 
 fn get_voxel_world(pos: vec3<f32>) -> bool {
     return get_voxel(vec3<i32>(floor(pos + grid_offset())));
+}
+
+fn world_ambient(N: vec3f) -> vec3f {
+    let sky_weight = 0.5 + 0.5 * N.y;
+    return mix(GROUND_COLOR, SKY_COLOR, sky_weight);
 }

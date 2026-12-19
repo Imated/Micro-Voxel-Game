@@ -1,10 +1,10 @@
 import package::types::{HitInfo, PointLight, Ray};
-import package::constants::{EPSILON, INFINITY, PI, SUN_DIR, WORLD_VOXELS};
+import package::constants::{EPSILON, INFINITY, PI, SUN_COLOR, SUN_DIR, WORLD_VOXELS};
 import package::bindings::{camera, lights, voxel_data};
 import package::ray::create_ray;
 import package::trace::{trace_ray};
 import package::ao::compute_ao;
-import package::world::grid_offset;
+import package::world::{grid_offset, world_ambient};
 import lygia::color::space::{
     lab2lch::lab2lch,
     lch2lab::lch2lab,
@@ -47,14 +47,7 @@ fn voxel_color(info: HitInfo) -> vec4<f32> {
     let N = normalize(info.hit_normal);
     let V = normalize(camera.position.xyz - info.hit_point);
 
-    let sky_color = vec3<f32>(0.75, 1.0, 1.0) * 0.7;
-    let ground_color = vec3<f32>(0.25, 0.22, 0.18) * 0.4;
-    let sky_weight = 0.5 + 0.5 * N.y;
-    let world_ambient = mix(ground_color, sky_color, sky_weight);
-
-    let sun_color = vec3<f32>(1.0, 0.95, 0.85) * 2.5;
-    let sun_dir = normalize(SUN_DIR);
-    var outgoing_light = shade(info, N, V, sun_dir, sun_color, albedo, roughness, F0, INFINITY);
+    var outgoing_light = shade(info, N, V, SUN_DIR, SUN_COLOR, albedo, roughness, F0, INFINITY);
     for(var i = 0u; i < arrayLength(&lights); i++) {
         let light = lights[i];
         let Lvec = light.position - info.hit_point;
@@ -69,7 +62,7 @@ fn voxel_color(info: HitInfo) -> vec4<f32> {
     }
 
     let ao = compute_ao(info);
-    let ambient = albedo * world_ambient * ao;
+    let ambient = albedo * world_ambient(N) * ao;
     return vec4<f32>(outgoing_light * ao + ambient, 0.0);
 }
 
