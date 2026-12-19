@@ -11,7 +11,7 @@ import package::constants::{
     WORLD_SIZE,
     WORLD_VOXELS
 };
-import package::bindings::{brick_pool, camera, chunks, lights, voxel_data};
+import package::bindings::{brick_pool, camera, chunks, clouds, lights, voxel_data};
 import package::ray::{create_ray, ray_aabb};
 import package::trace::{dda_begin, dda_step, trace_ray};
 import package::ao::compute_ao;
@@ -35,51 +35,10 @@ const CLOUD_BOTTOM_CELL: i32 = i32(CLOUD_BOTTOM / CLOUD_CELL);
 const CLOUD_LAYERS: i32 = 20;
 const CLOUD_FADE_START: f32 = CLOUD_VIEW_DISTANCE * 0.6;
 
-fn cloud_value_noise(p: vec2f) -> f32 {
-    let i = floor(p);
-    let f = fract(p);
-    let u = cubic2(f);
-    return mix(
-            mix(random2(i), random2(i + vec2(1.0, 0.0)), u.x),
-            mix(random2(i + vec2(0.0, 1.0)), random2(i + vec2(1.0, 1.0)), u.x),
-            u.y,
-        );
-}
-
-fn cloud_coverage(xz: vec2f) -> f32 {
-    var p = xz / 20.0;
-    var sum = 0.0;
-    var amp = 0.5;
-    for(var i = 0; i < 3; i++) {
-        sum += cloud_value_noise(p) * amp;
-        p = p * 2.03 + 17.0;
-        amp *= 0.5;
-    }
-    return sum / 0.875;
-}
-
-const CLOUD_COVERAGE_BOTTOM: f32 = 0.5;
-const CLOUD_COVERAGE_TOP: f32 = 0.9;
-const CLOUD_TAPER_POWER: f32 = 2.5;
-
-fn cloud_threshold(h: f32) -> f32 {
-    return mix(CLOUD_COVERAGE_BOTTOM, CLOUD_COVERAGE_TOP, pow(h, CLOUD_TAPER_POWER));
-}
-
-fn cell_h(cell_y: i32) -> f32 {
-    return f32(cell_y - CLOUD_BOTTOM_CELL) / f32(CLOUD_LAYERS - 1);
-}
-
-fn column_top_layer(cov: f32) -> i32 {
-    let t = saturate((cov - CLOUD_COVERAGE_BOTTOM) / (CLOUD_COVERAGE_TOP - CLOUD_COVERAGE_BOTTOM));
-    let h_top = pow(t, 1.0 / CLOUD_TAPER_POWER);
-    return i32(floor(h_top * f32(CLOUD_LAYERS - 1)));
-}
-
-fn sun_od(cell: vec3<i32>, coverage: f32) -> f32 {
+fn sun_od(cell: vec3<i32>, top: i32) -> f32 {
     let layer = cell.y - CLOUD_BOTTOM_CELL;
-    let depth_cells = f32(column_top_layer(coverage) - layer) + 0.5;
-    let path = depth_cells * CLOUD_CELL / max(normalize(SUN_DIR).y, 0.15);
+    let depth_cells = f32(top - layer) + 0.5;
+    let path = depth_cells * CLOUD_CELL / max(SUN_DIR.y, 0.15);
     return path * CLOUD_SIGMA;
 }
 
@@ -88,6 +47,10 @@ fn henyey_greenstein_phase(in_cos: f32, in_g: f32) -> f32 {
     let denom = 1.0 + in_g * in_g - 2.0 * in_g * in_cos;
     let rsqrt_denom = inverseSqrt(denom);
     return num * rsqrt_denom * rsqrt_denom * rsqrt_denom;
+}
+
+fn dual_lobe_phase(cos_t: f32, g: f32) -> f32 {
+    return mix(henyey_greenstein_phase(cos_t, g), henyey_greenstein_phase(cos_t, g - 0.5), 0.4);
 }
 
 fn march_clouds(ray: Ray, max_t: f32) -> vec4f {
@@ -108,36 +71,30 @@ fn march_clouds(ray: Ray, max_t: f32) -> vec4f {
     var scatter = vec3f(0.0);
 
     var cached_xz = dda.cell.xz;
-    var coverage = cloud_coverage(vec2f(cached_xz));
+    var top_layer = i32(textureLoad(clouds, vec2u(cached_xz & vec2i(4096 - 1)), 0).r);
 
+    let cos_t = dot(ray.direction, SUN_DIR);
+    let phases = vec4f(
+            dual_lobe_phase(cos_t, 0.8),
+            dual_lobe_phase(cos_t, 0.4) * 0.5,
+            dual_lobe_phase(cos_t, 0.2) * 0.25,
+            dual_lobe_phase(cos_t, 0.1) * 0.125,
+        );
     loop {
         let cell_exit = min(min(dda.t_max.x, min(dda.t_max.y, dda.t_max.z)), t_exit);
         if any(dda.cell.xz != cached_xz) {
             cached_xz = dda.cell.xz;
-            coverage = cloud_coverage(vec2f(cached_xz));
+            top_layer = i32(textureLoad(clouds, vec2u(cached_xz & vec2i(4096 - 1)), 0).r);
         }
 
-        let h = cell_h(dda.cell.y);
-        if coverage > cloud_threshold(h) {
+        let layer = dda.cell.y - CLOUD_BOTTOM_CELL;
+        if top_layer != 255 && layer <= top_layer {
             let seg = cell_exit - dda.t;
-            let od = sun_od(dda.cell, coverage);
-            let cos_t = dot(ray.direction, SUN_DIR);
 
-            var sun_light = 0.0;
-            var contribution = 1.0;
-            var extinction = 1.0;
-            var g = 0.8;
-            for(var i = 0; i < 4; i++) {
-                let phase = mix(
-                        henyey_greenstein_phase(cos_t, g),
-                        henyey_greenstein_phase(cos_t, g - 0.5),
-                        0.4,
-                    );
-                sun_light += contribution * phase * exp(-od * extinction);
-                contribution *= 0.5;
-                extinction *= 0.5;
-                g *= 0.5;
-            }
+            let od = sun_od(dda.cell, top_layer);
+            let e1 = exp(-od * 0.125);
+            let es = vec4f(pow(e1, 8), pow(e1, 4), pow(e1, 2), e1);
+            let sun_light = dot(phases, es);
 
             let total_light = SUN_COLOR * sun_light + SKY_COLOR;
             let fade = 1.0 - smoothstep(CLOUD_FADE_START, CLOUD_VIEW_DISTANCE, dda.t);

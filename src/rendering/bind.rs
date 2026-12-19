@@ -5,7 +5,10 @@ use wgpu::{
 };
 
 use crate::{
-    rendering::{camera_manager::CameraManager, context::RenderContext, lighting::LightingManager},
+    rendering::{
+        camera_manager::CameraManager, cloud_manager::CloudManager, context::RenderContext,
+        lighting::LightingManager,
+    },
     world::render::world_renderer::WorldRenderer,
 };
 
@@ -18,14 +21,15 @@ pub struct SceneBindings<'a> {
     pub world: &'a WorldRenderer,
     pub camera: &'a CameraManager,
     pub lighting: &'a LightingManager,
+    pub clouds: &'a CloudManager,
 }
 
 impl SceneBindings<'_> {
-    fn slots(&self) -> [&dyn ShaderResource; 3] {
-        [self.world, self.camera, self.lighting]
-    }
+    pub const COUNT: u32 = 4;
 
-    pub const COUNT: u32 = 3;
+    fn slots(&self) -> [&dyn ShaderResource; SceneBindings::COUNT as usize] {
+        [self.world, self.camera, self.lighting, self.clouds]
+    }
 
     pub fn layouts(&self) -> Vec<&BindGroupLayout> {
         self.slots()
@@ -88,6 +92,14 @@ pub fn group<'a>(
 pub const fn texture_2d() -> BindingType {
     BindingType::Texture {
         sample_type: TextureSampleType::Float { filterable: true },
+        view_dimension: TextureViewDimension::D2,
+        multisampled: false,
+    }
+}
+
+pub const fn texture_2d_uint() -> BindingType {
+    BindingType::Texture {
+        sample_type: TextureSampleType::Uint,
         view_dimension: TextureViewDimension::D2,
         multisampled: false,
     }

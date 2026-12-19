@@ -3,6 +3,7 @@ use crate::{
         bind::SceneBindings,
         blit::Blitter,
         camera_manager::CameraManager,
+        cloud_manager::CloudManager,
         context::RenderContext,
         display::{Display, Frame},
         gui::GuiRenderer,
@@ -20,6 +21,7 @@ pub mod bind;
 pub mod blit;
 pub mod buffer;
 pub mod camera_manager;
+pub mod cloud_manager;
 pub mod context;
 pub mod display;
 pub mod gui;
@@ -39,6 +41,7 @@ pub struct Renderer {
     output: RenderTexture,
     gui: GuiRenderer,
     window: Arc<Window>,
+    cloud_manager: CloudManager,
 }
 
 impl Renderer {
@@ -52,6 +55,7 @@ impl Renderer {
         let lighting = LightingManager::new(context.clone());
         let world = WorldRenderer::new(context.clone());
         let camera_manager = CameraManager::new(&context);
+        let cloud_manager = CloudManager::new(&context);
         let raytracer = Raytracer::new(
             context.clone(),
             &output,
@@ -59,6 +63,7 @@ impl Renderer {
                 world: &world,
                 camera: &camera_manager,
                 lighting: &lighting,
+                clouds: &cloud_manager,
             },
         )?;
         let blitter = Blitter::new(context.clone(), &output, display.surface_format())?;
@@ -75,6 +80,7 @@ impl Renderer {
             output,
             gui,
             window,
+            cloud_manager,
         })
     }
 
@@ -97,6 +103,7 @@ impl Renderer {
                 world: &self.world,
                 camera: &self.camera_manager,
                 lighting: &self.lighting,
+                clouds: &self.cloud_manager,
             },
             profiler,
         )?;

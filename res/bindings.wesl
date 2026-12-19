@@ -16,4 +16,7 @@ var<uniform> camera: Camera;
 var<storage, read> lights: array<PointLight>;
 
 @group(3) @binding(0)
+var clouds: texture_2d<u32>;
+
+@group(4) @binding(0)
 var output: texture_storage_2d<rgba16float, write>;

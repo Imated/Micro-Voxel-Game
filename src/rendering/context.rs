@@ -48,6 +48,7 @@ impl RenderContext {
                         .limits()
                         .max_uniform_buffer_binding_size,
                     max_buffer_size: adapter.limits().max_buffer_size,
+                    max_bind_groups: adapter.limits().max_bind_groups,
                     ..Default::default()
                 },
                 memory_hints: MemoryHints::Performance,

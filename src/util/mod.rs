@@ -8,6 +8,7 @@ use crate::{
 
 pub mod constants;
 pub mod free_list;
+pub mod math;
 pub mod thread;
 
 #[must_use]
