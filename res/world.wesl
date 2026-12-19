@@ -4,7 +4,10 @@ import package::constants::{
     CHUNK_SIZE,
     CHUNK_VOXEL_SHIFT,
     GROUND_COLOR,
+    PI,
     SKY_COLOR,
+    SUN_COLOR,
+    SUN_DIR,
     WORLD_SIZE,
     WORLD_VOXELS
 };
@@ -67,7 +70,12 @@ fn get_voxel_world(pos: vec3<f32>) -> bool {
     return get_voxel(vec3<i32>(floor(pos + grid_offset())));
 }
 
+const BOUNCE_ALBEDO = vec3f(0.15, 0.25, 0.10);
+const BOUNCE_STRENGTH: f32 = 1.0;
+
 fn world_ambient(N: vec3f) -> vec3f {
+    let bounce = BOUNCE_ALBEDO * SUN_COLOR * max(SUN_DIR.y, 0.0) / PI;
+    let ground = GROUND_COLOR + bounce * BOUNCE_STRENGTH;
     let sky_weight = 0.5 + 0.5 * N.y;
-    return mix(GROUND_COLOR, SKY_COLOR, sky_weight);
+    return mix(ground, SKY_COLOR, sky_weight);
 }

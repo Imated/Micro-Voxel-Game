@@ -96,7 +96,12 @@ fn compute_ao(info: HitInfo) -> f32 {
     let fb_c = clamp(fb, 0.0, 1.0);
     let ao_x0 = mix(ao00, ao10, fa_c);
     let ao_x1 = mix(ao01, ao11, fa_c);
-    return mix(ao_x0, ao_x1, fb_c);
+    var ao = mix(ao_x0, ao_x1, fb_c);
+
+    if n.y > 0.5 {
+        ao = pow(ao, 1.5);
+    }
+    return ao;
 }
 
 fn ao_corner(s1: bool, s2: bool, cd: bool) -> f32 {

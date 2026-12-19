@@ -1,4 +1,4 @@
-import lygia::color::tonemap::aces::tonemapACES3;
+import package::agx::tonemapAgX3;
 import lygia::color::exposure::exposure3;
 import lygia::color::space::rgb2luma::rgb2luma;
 import lygia::color::vibrance::vibrance3;
@@ -28,20 +28,15 @@ var render_sampler: sampler;
 @fragment
 fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     let hdr = textureSample(render_texture, render_sampler, in.uv).xyz;
-    // white balance
-    let balanced = whiteBalance3(hdr, 0.35, 0.0);
     // tonemap + exposure boost
-    var out = tonemapACES3(exposure3(balanced, 0.2));
+    var out = pow(tonemapAgX3(exposure3(hdr, -0.7)), vec3f(1.0 / 2.2));
     let luma = rgb2luma(out);
 
     // some random split toning color grading i found somewhere
     let shadow_w = (1.0 - luma) * (1.0 - luma);
     let high_w = luma * luma;
-    out += shadow_w * vec3<f32>(-0.012, 0.004, 0.022);
-    out *= vec3<f32>(1.0) + high_w * vec3<f32>(0.05, 0.02, -0.04);
-
-    // saturation boost
-    out = vibrance3(out, 0.5);
+    out += shadow_w * vec3(0.0, 0.0, 0.02);
+    out *= vec3<f32>(1.0) + high_w * vec3<f32>(0.08, 0.03, -0.06);
 
     // vignette
     let d = in.uv - 0.5;
@@ -50,5 +45,6 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
 
     // dither
     out = ditherBlueNoise3(out, in.clip_position.xy);
+    out = pow(max(out, vec3f(0.0)), vec3f(2.2));
     return vec4<f32>(out, 1.0);
 }

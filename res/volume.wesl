@@ -30,27 +30,43 @@ const CLOUD_CELL: f32 = 16.0;
 const CLOUD_BOTTOM: f32 = 1024.0;
 const CLOUD_TOP: f32 = CLOUD_BOTTOM + f32(CLOUD_LAYERS) * CLOUD_CELL;
 const CLOUD_VIEW_DISTANCE: f32 = 4096.0;
-const CLOUD_SIGMA: f32 = 0.09;
+const CLOUD_SIGMA: f32 = 0.07;
 const CLOUD_BOTTOM_CELL: i32 = i32(CLOUD_BOTTOM / CLOUD_CELL);
 const CLOUD_LAYERS: i32 = 20;
 const CLOUD_FADE_START: f32 = CLOUD_VIEW_DISTANCE * 0.6;
 
-fn sun_od(cell: vec3<i32>, top: i32) -> f32 {
-    let layer = cell.y - CLOUD_BOTTOM_CELL;
-    let depth_cells = f32(top - layer) + 0.5;
-    let path = depth_cells * CLOUD_CELL / max(SUN_DIR.y, 0.15);
-    return path * CLOUD_SIGMA;
+fn column_top_y(xz: vec2f) -> f32 {
+    let c = vec2i(floor(xz / CLOUD_CELL)) & vec2i(4096 - 1);
+    let top = i32(textureLoad(clouds, vec2u(c), 0).r);
+    if top == 255 {
+        return -INFINITY;
+    }
+    return CLOUD_BOTTOM + f32(top + 1) * CLOUD_CELL;
+}
+
+fn sun_od(p: vec3f) -> f32 {
+    var depth = max(column_top_y(p.xz) - p.y, 0.0);
+
+    let dir_xz = SUN_DIR.xz / max(SUN_DIR.y, 0.15);
+    for(var i = 1; i <= 3; i++) {
+        let d = f32(i) * CLOUD_CELL;
+        let q = p.xz + dir_xz * d;
+        let sun_ray_y = p.y + d;
+        depth = max(depth, column_top_y(q) - sun_ray_y);
+    }
+
+    return depth / max(SUN_DIR.y, 0.15) * CLOUD_SIGMA;
 }
 
 fn henyey_greenstein_phase(in_cos: f32, in_g: f32) -> f32 {
     let num = 1.0 - in_g * in_g;
     let denom = 1.0 + in_g * in_g - 2.0 * in_g * in_cos;
     let rsqrt_denom = inverseSqrt(denom);
-    return num * rsqrt_denom * rsqrt_denom * rsqrt_denom;
+    return num * rsqrt_denom * rsqrt_denom * rsqrt_denom / (4.0 * PI);
 }
 
 fn dual_lobe_phase(cos_t: f32, g: f32) -> f32 {
-    return mix(henyey_greenstein_phase(cos_t, g), henyey_greenstein_phase(cos_t, g - 0.5), 0.4);
+    return mix(henyey_greenstein_phase(cos_t, g), henyey_greenstein_phase(cos_t, g - 0.2), 0.4);
 }
 
 fn march_clouds(ray: Ray, max_t: f32) -> vec4f {
@@ -91,12 +107,15 @@ fn march_clouds(ray: Ray, max_t: f32) -> vec4f {
         if top_layer != 255 && layer <= top_layer {
             let seg = cell_exit - dda.t;
 
-            let od = sun_od(dda.cell, top_layer);
+            let mid = ray.origin + ray.direction * (dda.t + cell_exit) * 0.5;
+            let od = sun_od(mid);
             let e1 = exp(-od * 0.125);
             let es = vec4f(pow(e1, 8), pow(e1, 4), pow(e1, 2), e1);
-            let sun_light = dot(phases, es);
+            let sun_light = dot(phases, es) * 2.0;
 
-            let total_light = SUN_COLOR * sun_light + SKY_COLOR;
+            let h = saturate(f32(layer) / f32(max(top_layer, 1)));
+            let cloud_ambient = mix(SKY_COLOR * 0.8, SKY_COLOR * 1.6, h) * 1.75;
+            let total_light = SUN_COLOR * sun_light + cloud_ambient;
             let fade = 1.0 - smoothstep(CLOUD_FADE_START, CLOUD_VIEW_DISTANCE, dda.t);
             let step_t = exp(-CLOUD_SIGMA * fade * seg);
 
