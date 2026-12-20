@@ -9,12 +9,14 @@ use crate::rendering::context::RenderContext;
 use crate::util::constants::VOXELS_PER_METER;
 use crate::world::chunk::CHUNK_SIZE_IN_VOXELS;
 use crate::world::{ChunkPos, World};
+use anyhow::Ok;
 use glam::{Vec2, Vec3, ivec3};
 use rapier3d::control::{CharacterAutostep, CharacterLength, KinematicCharacterController};
 use rapier3d::dynamics::RigidBodyBuilder;
 use rapier3d::geometry::ColliderBuilder;
 use std::num::NonZeroU32;
 use std::sync::Arc;
+use tracing::warn;
 use winit::event::{ElementState, MouseButton, WindowEvent};
 use winit::keyboard::KeyCode;
 use winit::window::{CursorGrabMode, Fullscreen, Window};
@@ -28,6 +30,7 @@ pub struct App {
     physics_world: PhysicsManager,
 
     speed: f32,
+    cursor_locked: bool,
 }
 
 impl App {
@@ -98,6 +101,7 @@ impl App {
             entity_world,
             debug_ui,
             physics_world,
+            cursor_locked: false,
         })
     }
 
@@ -150,12 +154,7 @@ impl App {
                         .set_fullscreen(Some(Fullscreen::Borderless(None)));
                 }
             }
-            (KeyCode::Escape, true) => {
-                self.window
-                    .set_cursor_grab(CursorGrabMode::None)
-                    .expect("theres like no way ts will fail and if it does i quit rust");
-                self.window.set_cursor_visible(true);
-            }
+            (KeyCode::Escape, true) => self.set_cursor_locked(false),
             (code, pressed) => {
                 for input in self.entity_world.query_mut::<&mut InputHandler>() {
                     if pressed {
@@ -174,23 +173,37 @@ impl App {
         }
     }
 
-    pub fn on_window_event(&mut self, event: &WindowEvent) {
-        let response = self.renderer.gui().on_event(event);
-        if response.consumed {
-            return;
+    pub fn on_window_event(&mut self, event: &WindowEvent) -> anyhow::Result<()> {
+        let response = self.renderer.gui().on_event(event)?;
+        let gui_wants_pointer = response.capture.is_some_and(|c| c.pointer);
+
+        if !self.cursor_locked
+            && !gui_wants_pointer
+            && let WindowEvent::MouseInput {
+                state: ElementState::Pressed,
+                button: MouseButton::Left,
+                ..
+            } = event
+        {
+            self.set_cursor_locked(true);
         }
 
-        if let WindowEvent::MouseInput {
-            state: ElementState::Pressed,
-            button: MouseButton::Left,
-            ..
-        } = event
-        {
+        Ok(())
+    }
+
+    fn set_cursor_locked(&mut self, locked: bool) {
+        let grab = if locked {
             self.window
                 .set_cursor_grab(CursorGrabMode::Locked)
                 .or_else(|_| self.window.set_cursor_grab(CursorGrabMode::Confined))
-                .expect("theres like no way ts will fail and if it does i quit rust");
-            self.window.set_cursor_visible(false);
+        } else {
+            self.window.set_cursor_grab(CursorGrabMode::None)
+        };
+        if let Err(err) = grab {
+            warn!("Failed to change cursor grab: {err}");
         }
+        self.window.set_cursor_visible(!locked);
+        self.renderer.gui().set_mouse_enabled(!locked);
+        self.cursor_locked = locked;
     }
 }

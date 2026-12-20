@@ -100,7 +100,10 @@ impl ApplicationHandler for AppRunner {
             return;
         };
 
-        app.on_window_event(&event);
+        if let Err(err) = app.on_window_event(&event) {
+            self.fail(event_loop, err);
+            return;
+        }
 
         match event {
             WindowEvent::RedrawRequested => {

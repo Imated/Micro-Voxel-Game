@@ -67,7 +67,7 @@ impl Renderer {
             },
         )?;
         let blitter = Blitter::new(context.clone(), &output, display.surface_format())?;
-        let gui = GuiRenderer::new(context.clone(), window.clone(), display.surface_format());
+        let gui = GuiRenderer::new(&context, window.clone(), display.surface_format())?;
 
         Ok(Self {
             context,
@@ -112,7 +112,6 @@ impl Renderer {
     }
 
     pub fn present(&self, frame: Frame) {
-        self.gui.egui().request_repaint();
         self.window.pre_present_notify();
         self.context.queue.submit([frame.encoder.finish()]);
         self.context.queue.present(frame.surface_texture);

@@ -90,11 +90,6 @@ impl Display {
             .texture
             .create_view(&TextureViewDescriptor::default());
 
-        let view_nonsrgb = output.texture.create_view(&TextureViewDescriptor {
-            format: Some(self.surface_config.format.remove_srgb_suffix()),
-            ..Default::default()
-        });
-
         Some(Frame {
             surface_texture: output,
             surface_view: view,
@@ -102,7 +97,6 @@ impl Display {
                 .context
                 .device
                 .create_command_encoder(&CommandEncoderDescriptor::default()),
-            surface_view_nonsrgb: view_nonsrgb,
         })
     }
 
@@ -114,6 +108,5 @@ impl Display {
 pub struct Frame {
     pub surface_texture: SurfaceTexture,
     pub surface_view: TextureView,
-    pub surface_view_nonsrgb: TextureView,
     pub encoder: CommandEncoder,
 }
