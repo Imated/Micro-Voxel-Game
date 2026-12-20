@@ -44,8 +44,8 @@ impl Chunk {
         NODE.with(|node| {
             node.gen_uniform_grid_2d(
                 &mut noise_out,
-                (coords.0.x * CHUNK_SIZE.x as i32 * BRICK_SIZE.x as i32) as f32,
-                (coords.0.z * CHUNK_SIZE.z as i32 * BRICK_SIZE.z as i32) as f32,
+                (coords.0.x * CHUNK_SIZE.x.cast_signed() * BRICK_SIZE.x.cast_signed()) as f32,
+                (coords.0.z * CHUNK_SIZE.z.cast_signed() * BRICK_SIZE.z.cast_signed()) as f32,
                 chunk_voxels_x as i32,
                 chunk_voxels_z as i32,
                 1.0,

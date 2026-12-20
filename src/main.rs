@@ -1,6 +1,7 @@
 #![allow(clippy::missing_errors_doc)]
 #![allow(clippy::cast_possible_truncation)]
 #![allow(clippy::while_float)]
+#![allow(clippy::cast_precision_loss)]
 use crate::AppRunner::Running;
 use crate::app::App;
 use crate::util::constants::FIXED_DELTA_TIME;
