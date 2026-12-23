@@ -1,7 +1,7 @@
 use bytemuck::{Pod, Zeroable};
 use dear_imgui_reflect::{ImGuiReflect, ImGuiReflectExt, ImGuiValue, Inspector, ReflectSession};
 use dear_imgui_rs::{ColorEditFlags, Condition, ImColor32, MouseButton, Ui, WindowFlags};
-use glam::{Vec2, Vec3, Vec4, vec3, vec4};
+use glam::{Vec2, Vec3, Vec4, vec3};
 use wgpu::{BindGroup, BindGroupLayout, ShaderStages};
 
 use crate::{
@@ -239,7 +239,10 @@ impl LightingManager {
                 &self.context,
                 "Lighting",
                 &self.layout,
-                [self.light_buffer.binding()],
+                [
+                    self.light_buffer.binding(),
+                    self.lighting_data_buffer.binding(),
+                ],
             );
         }
     }

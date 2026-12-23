@@ -1,5 +1,5 @@
 import package::types::{HitInfo, PointLight, Ray};
-import package::constants::{EPSILON, INFINITY, PI, sun_dir, WORLD_VOXELS, sun_color};
+import package::constants::{EPSILON, INFINITY, PI, WORLD_VOXELS, sun_color, sun_dir};
 import package::bindings::{camera, lights, voxel_data};
 import package::ray::create_ray;
 import package::trace::{trace_ray};
