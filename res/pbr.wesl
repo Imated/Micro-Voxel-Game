@@ -1,5 +1,5 @@
 import package::types::{HitInfo, PointLight, Ray};
-import package::constants::{EPSILON, INFINITY, PI, SKY_COLOR, SUN_COLOR, SUN_DIR, WORLD_VOXELS};
+import package::constants::{EPSILON, INFINITY, PI, sun_dir, WORLD_VOXELS, sun_color};
 import package::bindings::{camera, lights, voxel_data};
 import package::ray::create_ray;
 import package::trace::{trace_ray};
@@ -47,7 +47,7 @@ fn voxel_color(info: HitInfo) -> vec4<f32> {
 
     albedo = max(oklab2rgb(lch2lab(lch)), vec3(0.0));
 
-    var outgoing_light = shade(info, N, V, SUN_DIR, SUN_COLOR, albedo, roughness, F0, INFINITY);
+    var outgoing_light = shade(info, N, V, sun_dir(), sun_color(), albedo, roughness, F0, INFINITY);
     for(var i = 0u; i < arrayLength(&lights); i++) {
         let light = lights[i];
         let Lvec = light.position - info.hit_point;

@@ -7,7 +7,6 @@ use std::{
 use bitvec::vec::BitVec;
 
 /// A free-list type data structure that has O(1) contains, and other stuff i need for a brick pool.
-#[allow(dead_code)]
 pub struct FreeList<T> {
     // Inner memory
     slots: Vec<T>,

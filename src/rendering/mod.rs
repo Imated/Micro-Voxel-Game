@@ -13,6 +13,8 @@ use crate::{
     },
     world::{World, WorldEvent, render::world_renderer::WorldRenderer},
 };
+use dear_imgui_reflect::ReflectSession;
+use dear_imgui_rs::Ui;
 use std::{num::NonZeroU32, sync::Arc};
 use wgpu_profiler::GpuProfiler;
 use winit::window::Window;
@@ -96,7 +98,12 @@ impl Renderer {
         self.world.update();
     }
 
-    pub fn draw(&self, frame: &mut Frame, profiler: &GpuProfiler) -> anyhow::Result<()> {
+    pub fn draw(
+        &mut self,
+        frame: &mut Frame,
+        profiler: &GpuProfiler,
+        mut extra_ui: impl FnMut(&Ui, &mut ReflectSession),
+    ) -> anyhow::Result<()> {
         self.raytracer.raytrace_pass(
             frame,
             &SceneBindings {
@@ -108,6 +115,11 @@ impl Renderer {
             profiler,
         )?;
         self.blitter.blit(frame, profiler)?;
+        self.gui.draw(frame, profiler, |ui, session| {
+            extra_ui(ui, session);
+            self.lighting.build(ui, session);
+        })?;
+
         Ok(())
     }
 
@@ -121,7 +133,7 @@ impl Renderer {
         self.output = RenderTexture::new(&self.context, width.get(), height.get());
         self.display.resize(width, height);
         self.raytracer.resize(&self.output);
-        self.blitter.resize(&self.output.output_view);
+        self.blitter.resize(&self.output);
     }
 
     pub const fn gui(&mut self) -> &mut GuiRenderer {

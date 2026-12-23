@@ -24,6 +24,7 @@ struct HitInfo {
 struct Camera {
     position: vec4<f32>,
     rotation: mat4x4<f32>,
+    fov: vec4<f32>,
 }
 
 struct Chunk {
@@ -46,4 +47,10 @@ struct PointLight {
     radius: f32,
     color: vec3<f32>,
     intensity: f32,
+}
+
+struct Lighting {
+    sun_color: vec4<f32>,
+    sky_color: vec4<f32>,
+    sun_direction: vec4<f32>,
 }

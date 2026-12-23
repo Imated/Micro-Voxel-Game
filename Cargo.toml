@@ -7,20 +7,19 @@ edition = "2024"
 anyhow = "1.0.105"
 ash = "0.38.0"
 bitvec = "1.1.1"
-bytemuck = "1.25.2"
+bytemuck = { version = "1.25.2", features = ["derive"] }
 crossbeam = "0.8.5"
 fastnoise2 = "0.4.0"
 glam = { version = "0.33.12", features = [ "bytemuck" ] }
-hecs = { version = "0.11.2", features = ["default"] }
+hecs = { version = "0.11.4", features = ["default"] }
 humanize-bytes = "1.0.6"
-image = { version = "0.25.10", features = ["png"] }
-notify = "9.0.0"
+notify = "9.0.1"
 notify-debouncer-full = "0.8.0"
 pollster = "1.0.3"
 rapier3d = { version = "0.36.1", features = ["bytemuck"] }
 rayon = "1.12.0"
-tracing = "0.1.44"
-tracing-subscriber = { version = "0.3.23", features = ["env-filter", "ansi"] }
+tracing = "0.1.45"
+tracing-subscriber = { version = "0.3.24", features = ["env-filter", "ansi"] }
 wesl = "0.6.0"
 wgpu = { version = "30.0.2", features = [ "default" ] }
 wgpu-profiler = { version = "0.28.0", features = ["tracy"] }
@@ -30,19 +29,44 @@ dear-imgui-wgpu = "0.24"
 dear-imgui-winit = "0.24"
 dear-imgui-reflect = { version = "0.24", features = ["derive", "glam"] }
 
+[lints.rust]
+unsafe_op_in_unsafe_fn = "warn"
+missing_debug_implementations = "allow"
+unused_macro_rules = "warn"
+unused_qualifications = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+
 [lints.clippy]
 pedantic = { level = "warn", priority = -1 }
 nursery = { level = "warn", priority = -1 }
+cargo = { level = "warn", priority = -1 }
+
 unwrap_used = "warn"
-expect_used = "warn"
-unreachable = "warn"
+panic = "warn"
+todo = "warn"
 unimplemented = "warn"
 unchecked_time_subtraction = "warn"
-todo = "warn"
 string_slice = "warn"
 panic_in_result_fn = "warn"
-panic = "warn"
 exit = "warn"
+dbg_macro = "warn"
+undocumented_unsafe_blocks = "warn"
+multiple_unsafe_ops_per_block = "warn"
+lossy_float_literal = "warn"
+allow_attributes_without_reason = "warn"
+module_name_repetitions = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+must_use_candidate = "allow"
+multiple_crate_versions = "allow"
+cargo_common_metadata = "allow"
+significant_drop_tightening = "allow"
+cast_possible_truncation = "allow"
+cast_precision_loss = "allow"
+while_float = "allow"
+too_many_lines = "allow"
+many_single_char_names = "allow"
+similar_names = "allow"
 
 [profile.release]
 lto = "thin"
@@ -52,6 +76,9 @@ panic = "abort"
 [profile.profiling]
 inherits = "release"
 debug = true
+
+[profile.dev]
+opt-level = 1
 
 [profile.dev.package."*"]
 opt-level = 3

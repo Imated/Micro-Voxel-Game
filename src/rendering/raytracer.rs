@@ -22,7 +22,7 @@ impl Raytracer {
     pub fn new(
         context: RenderContext,
         output: &RenderTexture,
-        scene: &SceneBindings,
+        scene: &SceneBindings<'_>,
     ) -> anyhow::Result<Self> {
         let bind_group_layout = layout(
             &context,
@@ -69,7 +69,7 @@ impl Raytracer {
     pub fn raytrace_pass(
         &self,
         frame: &mut Frame,
-        scene: &SceneBindings,
+        scene: &SceneBindings<'_>,
         profiler: &GpuProfiler,
     ) -> anyhow::Result<()> {
         let mut compute_pass = frame.encoder.begin_compute_pass(&ComputePassDescriptor {

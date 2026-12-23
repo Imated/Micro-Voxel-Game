@@ -1,4 +1,4 @@
-import package::types::{Brick, Camera, Chunk, PointLight, WorldWindow};
+import package::types::{Brick, Camera, Chunk, Lighting, PointLight, WorldWindow};
 
 @group(0) @binding(0)
 var<storage, read> chunks: array<Chunk, 4096>; // 64 * 1 * 64
@@ -14,6 +14,8 @@ var<uniform> camera: Camera;
 
 @group(2) @binding(0)
 var<storage, read> lights: array<PointLight>;
+@group(2) @binding(1)
+var<uniform> lighting: Lighting;
 
 @group(3) @binding(0)
 var clouds: texture_2d<u32>;

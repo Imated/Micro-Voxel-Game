@@ -1,7 +1,7 @@
 use wgpu::{
     BindGroup, BindGroupLayout, BindingResource, FilterMode, LoadOp, LoadOpDontCare, Operations,
     RenderPassColorAttachment, RenderPassDescriptor, RenderPipeline, Sampler, SamplerDescriptor,
-    ShaderStages, StoreOp, TextureFormat, TextureView,
+    ShaderStages, StoreOp, TextureFormat,
 };
 use wgpu_profiler::GpuProfiler;
 
@@ -63,13 +63,13 @@ impl Blitter {
         })
     }
 
-    pub fn resize(&mut self, source_view: &TextureView) {
+    pub fn resize(&mut self, source: &RenderTexture) {
         self.bind_group = group(
             &self.context,
             "Blit",
             &self.bind_group_layout,
             [
-                BindingResource::TextureView(source_view),
+                BindingResource::TextureView(&source.output_view),
                 BindingResource::Sampler(&self.sampler),
             ],
         );

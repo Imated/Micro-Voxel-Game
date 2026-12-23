@@ -1,11 +1,6 @@
-#![allow(clippy::missing_errors_doc)]
-#![allow(clippy::cast_possible_truncation)]
-#![allow(clippy::while_float)]
-#![allow(clippy::cast_precision_loss)]
-use crate::AppRunner::Running;
-use crate::app::App;
-use crate::util::constants::FIXED_DELTA_TIME;
+use AppRunner::Running;
 use anyhow::Context;
+use app::App;
 use glam::Vec2;
 use rayon::ThreadPoolBuilder;
 use std::num::{NonZeroU32, NonZeroUsize};
@@ -14,6 +9,7 @@ use std::thread::available_parallelism;
 use std::time::{Duration, Instant};
 use tracing::{Level, info};
 use tracing_subscriber::EnvFilter;
+use util::constants::FIXED_DELTA_TIME;
 use winit::application::ApplicationHandler;
 use winit::dpi::PhysicalSize;
 use winit::event::{DeviceEvent, DeviceId, KeyEvent, WindowEvent};

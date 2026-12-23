@@ -59,7 +59,7 @@ impl Transform {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, Copy)]
 pub struct Camera {
     pub fov: f32,
 }

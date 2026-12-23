@@ -5,13 +5,13 @@ import package::constants::{
     EPSILON,
     INFINITY,
     PI,
-    SKY_COLOR,
-    SUN_COLOR,
-    SUN_DIR,
+    sun_dir,
     WORLD_SIZE,
-    WORLD_VOXELS
+    WORLD_VOXELS,
+    sky_color,
+    sun_color
 };
-import package::bindings::{brick_pool, camera, chunks, clouds, lights, voxel_data};
+import package::bindings::{brick_pool, camera, chunks, clouds, lighting, lights, voxel_data};
 import package::ray::{create_ray, ray_aabb};
 import package::trace::{dda_begin, dda_step, trace_ray};
 import package::ao::compute_ao;
@@ -47,7 +47,7 @@ fn column_top_y(xz: vec2f) -> f32 {
 fn sun_od(p: vec3f) -> f32 {
     var depth = max(column_top_y(p.xz) - p.y, 0.0);
 
-    let dir_xz = SUN_DIR.xz / max(SUN_DIR.y, 0.15);
+    let dir_xz = sun_dir().xz / max(sun_dir().y, 0.15);
     for(var i = 1; i <= 3; i++) {
         let d = f32(i) * CLOUD_CELL;
         let q = p.xz + dir_xz * d;
@@ -55,7 +55,7 @@ fn sun_od(p: vec3f) -> f32 {
         depth = max(depth, column_top_y(q) - sun_ray_y);
     }
 
-    return depth / max(SUN_DIR.y, 0.15) * CLOUD_SIGMA;
+    return depth / max(sun_dir().y, 0.15) * CLOUD_SIGMA;
 }
 
 fn henyey_greenstein_phase(in_cos: f32, in_g: f32) -> f32 {
@@ -89,7 +89,7 @@ fn march_clouds(ray: Ray, max_t: f32) -> vec4f {
     var cached_xz = dda.cell.xz;
     var top_layer = i32(textureLoad(clouds, vec2u(cached_xz & vec2i(4096 - 1)), 0).r);
 
-    let cos_t = dot(ray.direction, SUN_DIR);
+    let cos_t = dot(ray.direction, sun_dir());
     let phases = vec4f(
             dual_lobe_phase(cos_t, 0.8),
             dual_lobe_phase(cos_t, 0.4) * 0.5,
@@ -114,8 +114,8 @@ fn march_clouds(ray: Ray, max_t: f32) -> vec4f {
             let sun_light = dot(phases, es) * 2.0;
 
             let h = saturate(f32(layer) / f32(max(top_layer, 1)));
-            let cloud_ambient = mix(SKY_COLOR * 0.8, SKY_COLOR * 1.6, h) * 1.75;
-            let total_light = SUN_COLOR * sun_light + cloud_ambient;
+            let cloud_ambient = mix(sky_color() * 0.8, sky_color() * 1.6, h) * 1.75;
+            let total_light = sun_color() * sun_light + cloud_ambient;
             let fade = 1.0 - smoothstep(CLOUD_FADE_START, CLOUD_VIEW_DISTANCE, dda.t);
             let step_t = exp(-CLOUD_SIGMA * fade * seg);
 

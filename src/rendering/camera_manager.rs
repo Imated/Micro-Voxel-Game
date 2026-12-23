@@ -1,4 +1,5 @@
-use hecs::With;
+use bytemuck::{Pod, Zeroable};
+use glam::{Vec4, vec4};
 use tracing::warn;
 use wgpu::{BindGroup, BindGroupLayout, ShaderStages};
 
@@ -11,15 +12,22 @@ use crate::{
     },
 };
 
+#[repr(C)]
+#[derive(Debug, Copy, Clone, Default, Pod, Zeroable)]
+pub struct CameraUniform {
+    pub transform: TransformUniform,
+    pub fov: Vec4,
+}
+
 pub struct CameraManager {
     layout: BindGroupLayout,
     bind_group: BindGroup,
-    camera_buffer: TypedBuffer<TransformUniform>,
+    camera_buffer: TypedBuffer<CameraUniform>,
 }
 
 impl CameraManager {
     pub fn new(context: &RenderContext) -> Self {
-        let camera_buffer = TypedBuffer::new_uniform(context.clone(), TransformUniform::default());
+        let camera_buffer = TypedBuffer::new_uniform(context.clone(), CameraUniform::default());
 
         let layout = layout(
             context,
@@ -38,17 +46,20 @@ impl CameraManager {
     }
 
     pub fn update(&self, entity_world: &hecs::World) {
-        let Some(camera_transform) = entity_world
-            .query::<With<&Transform, &Camera>>()
+        let Some((camera_transform, camera)) = entity_world
+            .query::<(&Transform, &Camera)>()
             .iter()
             .next()
-            .map(Transform::transformation_uniform)
+            .map(|(t, c)| (t.transformation_uniform(), *c))
         else {
             warn!("No camera found!");
             return;
         };
 
-        self.camera_buffer.update(camera_transform);
+        self.camera_buffer.update(CameraUniform {
+            transform: camera_transform,
+            fov: vec4(camera.fov, 0.0, 0.0, 0.0),
+        });
     }
 }
 

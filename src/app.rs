@@ -9,7 +9,6 @@ use crate::rendering::context::RenderContext;
 use crate::util::constants::VOXELS_PER_METER;
 use crate::world::chunk::CHUNK_SIZE_IN_VOXELS;
 use crate::world::{ChunkPos, World};
-use anyhow::Ok;
 use glam::{Vec2, Vec3, ivec3};
 use rapier3d::control::{CharacterAutostep, CharacterLength, KinematicCharacterController};
 use rapier3d::dynamics::RigidBodyBuilder;
@@ -87,7 +86,7 @@ impl App {
             PointLight {
                 color: Vec3::new(1.0, 0.78, 0.55),
                 intensity: 350.0 * VOXELS_PER_METER * VOXELS_PER_METER,
-                radius: 100.0 * VOXELS_PER_METER,
+                radius: 15.0 * VOXELS_PER_METER,
             },
         ));
 
@@ -131,9 +130,14 @@ impl App {
         let Some(mut frame) = self.renderer.begin_frame() else {
             return Ok(());
         };
-        self.renderer.draw(&mut frame, self.debug_ui.profiler())?;
-        self.debug_ui
-            .draw(&mut frame, self.renderer.gui(), &mut self.speed)?;
+        self.debug_ui.prepare()?;
+        let debug_ui = &self.debug_ui;
+        let speed = &mut self.speed;
+        self.renderer
+            .draw(&mut frame, debug_ui.profiler(), |ui, _session| {
+                debug_ui.build(ui, speed);
+            })?;
+        self.debug_ui.resolve_queries(&mut frame.encoder);
         self.renderer.present(frame);
         self.debug_ui.end_frame(self.renderer.context())?;
 
