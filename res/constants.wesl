@@ -6,6 +6,9 @@ const WORLD_VOXELS: vec3<i32> = WORLD_SIZE * CHUNK_SIZE * BRICK_SIZE;
 const EPSILON: f32 = 0.000001;
 const PI: f32 = 3.14159265;
 
+const SKY_DEPTH: f32 = 60000.0;
+const MAX_GEOMETRY_DEPTH: f32 = 50000.0;
+
 const SUN_ANGULAR_RADIUS: f32 = 0.0093;
 
 const BRICK_SHIFT: u32 = 3u; // 2^3 = 8

@@ -1,5 +1,5 @@
 use bytemuck::{Pod, Zeroable};
-use glam::{Vec4, vec4};
+use glam::{Vec2, vec2};
 use tracing::warn;
 use wgpu::{BindGroup, BindGroupLayout, ShaderStages};
 
@@ -16,13 +16,18 @@ use crate::{
 #[derive(Debug, Copy, Clone, Default, Pod, Zeroable)]
 pub struct CameraUniform {
     pub transform: TransformUniform,
-    pub fov: Vec4,
+    pub prev_transform: TransformUniform,
+    pub fov: f32,
+    pub prev_fov: f32,
+    pub jitter: Vec2,
 }
 
 pub struct CameraManager {
     layout: BindGroupLayout,
     bind_group: BindGroup,
     camera_buffer: TypedBuffer<CameraUniform>,
+    prev: Option<CameraUniform>,
+    frame_index: u32,
 }
 
 impl CameraManager {
@@ -42,10 +47,12 @@ impl CameraManager {
             layout,
             bind_group,
             camera_buffer,
+            prev: None,
+            frame_index: 0,
         }
     }
 
-    pub fn update(&self, entity_world: &hecs::World) {
+    pub fn update(&mut self, entity_world: &hecs::World) {
         let Some((camera_transform, camera)) = entity_world
             .query::<(&Transform, &Camera)>()
             .iter()
@@ -56,10 +63,25 @@ impl CameraManager {
             return;
         };
 
-        self.camera_buffer.update(CameraUniform {
+        self.frame_index = self.frame_index.wrapping_add(1);
+        let i = (self.frame_index % 16) + 1;
+        let jitter = vec2(halton(i, 2), halton(i, 3)) - 0.5;
+
+        let prev = self.prev.unwrap_or_else(|| CameraUniform {
             transform: camera_transform,
-            fov: vec4(camera.fov, 0.0, 0.0, 0.0),
+            fov: camera.fov,
+            ..Default::default()
         });
+        let uniform = CameraUniform {
+            transform: camera_transform,
+            prev_transform: prev.transform,
+            fov: camera.fov,
+            prev_fov: prev.fov,
+            jitter,
+        };
+
+        self.camera_buffer.update(uniform);
+        self.prev = Some(uniform);
     }
 }
 
@@ -71,4 +93,15 @@ impl ShaderResource for CameraManager {
     fn bind_group(&self) -> &BindGroup {
         &self.bind_group
     }
+}
+
+fn halton(mut i: u32, base: u32) -> f32 {
+    let mut f = 1.0;
+    let mut r = 0.0;
+    while i > 0 {
+        f /= base as f32;
+        r = f.mul_add((i % base) as f32, r);
+        i /= base;
+    }
+    r
 }

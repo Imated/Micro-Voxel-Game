@@ -22,3 +22,5 @@ var clouds: texture_2d<u32>;
 
 @group(4) @binding(0)
 var output: texture_storage_2d<rgba16float, write>;
+@group(4) @binding(1)
+var motion_vectors: texture_storage_2d<rgba16float, write>;

@@ -21,10 +21,17 @@ struct HitInfo {
     voxel_index: u32,
 }
 
-struct Camera {
+struct Transform {
     position: vec4<f32>,
     rotation: mat4x4<f32>,
-    fov: vec4<f32>,
+}
+
+struct Camera {
+    transform: Transform,
+    prev_transform: Transform,
+    fov: f32,
+    prev_fov: f32,
+    jitter: vec2f,
 }
 
 struct Chunk {

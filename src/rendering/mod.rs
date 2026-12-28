@@ -9,7 +9,7 @@ use crate::{
         gui::GuiRenderer,
         lighting::LightingManager,
         raytracer::Raytracer,
-        render_texture::RenderTexture,
+        taa::TaaDispatcher,
     },
     world::{World, WorldEvent, render::world_renderer::WorldRenderer},
 };
@@ -31,6 +31,7 @@ pub mod lighting;
 pub mod pipeline;
 pub mod raytracer;
 pub mod render_texture;
+pub mod taa;
 
 pub struct Renderer {
     context: RenderContext,
@@ -40,35 +41,34 @@ pub struct Renderer {
     world: WorldRenderer,
     camera_manager: CameraManager,
     blitter: Blitter,
-    output: RenderTexture,
     gui: GuiRenderer,
     window: Arc<Window>,
     cloud_manager: CloudManager,
+    taa_dispatcher: TaaDispatcher,
 }
 
 impl Renderer {
     pub fn new(context: RenderContext, window: Arc<Window>) -> anyhow::Result<Self> {
         let display = Display::new(context.clone(), &window)?;
-        let output = RenderTexture::new(
-            &context,
-            window.inner_size().width,
-            window.inner_size().height,
-        );
         let lighting = LightingManager::new(context.clone());
         let world = WorldRenderer::new(context.clone());
         let camera_manager = CameraManager::new(&context);
         let cloud_manager = CloudManager::new(&context);
+
+        let (width, height) = (window.inner_size().width, window.inner_size().height);
         let raytracer = Raytracer::new(
             context.clone(),
-            &output,
             &SceneBindings {
                 world: &world,
                 camera: &camera_manager,
                 lighting: &lighting,
                 clouds: &cloud_manager,
             },
+            width,
+            height,
         )?;
-        let blitter = Blitter::new(context.clone(), &output, display.surface_format())?;
+        let taa_dispatcher = TaaDispatcher::new(context.clone(), width, height)?;
+        let blitter = Blitter::new(context.clone(), display.surface_format())?;
         let gui = GuiRenderer::new(&context, window.clone(), display.surface_format())?;
 
         Ok(Self {
@@ -79,10 +79,10 @@ impl Renderer {
             world,
             camera_manager,
             blitter,
-            output,
             gui,
             window,
             cloud_manager,
+            taa_dispatcher,
         })
     }
 
@@ -104,7 +104,7 @@ impl Renderer {
         profiler: &GpuProfiler,
         mut extra_ui: impl FnMut(&Ui, &mut ReflectSession),
     ) -> anyhow::Result<()> {
-        self.raytracer.raytrace_pass(
+        let (rt_output, motion_vectors) = self.raytracer.raytrace_pass(
             frame,
             &SceneBindings {
                 world: &self.world,
@@ -113,8 +113,11 @@ impl Renderer {
                 clouds: &self.cloud_manager,
             },
             profiler,
-        )?;
-        self.blitter.blit(frame, profiler)?;
+        );
+        let taa_output = self
+            .taa_dispatcher
+            .dispatch(frame, rt_output, motion_vectors, profiler);
+        self.blitter.blit(frame, profiler, taa_output);
         self.gui.draw(frame, profiler, |ui, session| {
             extra_ui(ui, session);
             self.lighting.build(ui, session);
@@ -130,10 +133,9 @@ impl Renderer {
     }
 
     pub fn resize(&mut self, width: NonZeroU32, height: NonZeroU32) {
-        self.output = RenderTexture::new(&self.context, width.get(), height.get());
         self.display.resize(width, height);
-        self.raytracer.resize(&self.output);
-        self.blitter.resize(&self.output);
+        self.raytracer.resize(width, height);
+        self.taa_dispatcher.resize(width, height);
     }
 
     pub const fn gui(&mut self) -> &mut GuiRenderer {

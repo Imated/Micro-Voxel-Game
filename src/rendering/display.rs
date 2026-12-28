@@ -110,3 +110,13 @@ pub struct Frame {
     pub surface_view: TextureView,
     pub encoder: CommandEncoder,
 }
+
+impl Frame {
+    pub fn width(&self) -> u32 {
+        self.surface_texture.texture.width()
+    }
+
+    pub fn height(&self) -> u32 {
+        self.surface_texture.texture.height()
+    }
+}

@@ -17,7 +17,7 @@ impl RenderTexture {
     #[must_use]
     pub fn new(context: &RenderContext, width: u32, height: u32) -> Self {
         let output = context.device.create_texture(&TextureDescriptor {
-            label: Some("Output Texture"),
+            label: None,
             size: Extent3d {
                 width,
                 height,
@@ -27,7 +27,9 @@ impl RenderTexture {
             sample_count: 1,
             dimension: TextureDimension::D2,
             format: Self::FORMAT,
-            usage: TextureUsages::STORAGE_BINDING | TextureUsages::TEXTURE_BINDING,
+            usage: TextureUsages::STORAGE_BINDING
+                | TextureUsages::TEXTURE_BINDING
+                | TextureUsages::COPY_SRC,
             view_formats: &[],
         });
         let output_view = output.create_view(&TextureViewDescriptor::default());

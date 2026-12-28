@@ -8,19 +8,36 @@ fn create_ray(origin: vec3f, direction: vec3f) -> Ray {
     return Ray(origin, direction, inv_dir, step);
 }
 
-fn camera_ray(pixel: vec2f, size: vec2u) -> Ray {
-    let uv_centered = (pixel / vec2f(size)) * 2.0 - 1.0;
-    let aspect = f32(size.x) / f32(size.y);
+fn base_uv(pixel: vec2f, size: vec2u) -> vec2f {
+    return (pixel + 0.5) / vec2f(size);
+}
 
-    let focal_length = 1 / tan(radians(camera.fov.x) / 2);
-    let direction = vec3f(uv_centered.x * aspect, -uv_centered.y, -focal_length);
+fn jittered_uv(pixel: vec2f, size: vec2u) -> vec2f {
+    let jitter = camera.jitter;
+    let uv = (pixel + 0.5 + jitter) / vec2f(size);
+    return uv * 2.0 - 1.0;
+}
+
+fn aspect(size: vec2u) -> f32 {
+    return f32(size.x) / f32(size.y);
+}
+
+fn camera_ray(uv: vec2f, aspect: f32) -> Ray {
+    let focal_length = 1 / tan(radians(camera.fov) / 2);
+    let direction = vec3f(uv.x * aspect, -uv.y, -focal_length);
     let rotation = mat3x3f(
-            camera.rotation[0].xyz,
-            camera.rotation[1].xyz,
-            camera.rotation[2].xyz,
+            camera.transform.rotation[0].xyz,
+            camera.transform.rotation[1].xyz,
+            camera.transform.rotation[2].xyz,
         );
 
-    return create_ray(camera.position.xyz, normalize(rotation * direction));
+    return create_ray(camera.transform.position.xyz, normalize(rotation * direction));
+}
+
+fn project_local(local: vec3f, f: f32, aspect: f32) -> vec2f {
+    let t = f / -local.z;
+    let c = vec2f(local.x * t / aspect, -local.y * t);
+    return (c + 1.0) * 0.5;
 }
 
 fn ray_aabb(box_min: vec3f, box_max: vec3f, ray: Ray) -> HitInfo {

@@ -31,7 +31,7 @@ fn voxel_color(info: HitInfo) -> vec4<f32> {
     let F0 = vec3<f32>(0.04);
 
     let N = normalize(info.hit_normal);
-    let V = normalize(camera.position.xyz - info.hit_point);
+    let V = normalize(camera.transform.position.xyz - info.hit_point);
 
     var albedo = vec3<f32>(106.0, 136.0, 91.0) / 255.0;
     let noise = random33(vec3<f32>(info.voxel) - grid_offset()) * 2.0 - 1.0;

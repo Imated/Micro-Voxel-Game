@@ -1,29 +1,15 @@
-use anyhow::anyhow;
-use ash::vk::{
-    MemoryHeapFlags, PhysicalDevice, PhysicalDeviceMemoryBudgetPropertiesEXT,
-    PhysicalDeviceMemoryProperties2,
-};
 use dear_imgui_rs::{Condition, ImColor32, StyleVar, Ui, WindowFlags};
 use humanize_bytes::humanize_bytes_binary;
-use std::time::{Duration, Instant};
 use wgpu::CommandEncoder;
-use wgpu::wgc::api::Vulkan;
 use wgpu_profiler::{GpuProfiler, GpuProfilerSettings};
 
-use crate::rendering::context::RenderContext;
-
-const VRAM_QUERY_INTERVAL: Duration = Duration::from_millis(250);
+use crate::{rendering::context::RenderContext, vram::VramStats};
 
 pub struct DebugUI {
     profiler: GpuProfiler,
-
-    profiled_passes: [(&'static str, f32); 3],
-
-    vk_physical_device: PhysicalDevice,
-    vk_instance: ash::Instance,
-    vram_stats: (u64, u64),
-    vram_last_query: Instant,
-
+    profiled_passes: [(&'static str, f32); 4],
+    vram_stats: VramStats,
+    vram: (f64, f64),
     delta_time: f32,
 }
 
@@ -38,43 +24,23 @@ impl DebugUI {
             },
         )?;
 
-        let vk_instance = unsafe {
-            context
-                .instance
-                .as_hal::<Vulkan>()
-                .ok_or_else(|| {
-                    anyhow!("Vulkan is not in use! Temporarily can only run in vulkan due to vram stats.")
-                })?
-                .shared_instance()
-                .raw_instance()
-                .clone()
-        };
-
-        let vk_physical_device = unsafe {
-            context
-                .adapter
-                .as_hal::<Vulkan>()
-                .ok_or_else(|| anyhow!("Adapter is not a Vulkan adapter"))?
-                .raw_physical_device()
-        };
-
         Ok(Self {
             profiler,
-            profiled_passes: [("Raytracing", 0.0), ("Blit", 0.0), ("UI", 0.0)],
-            vk_physical_device,
-            vram_stats: (1, 1),
-            vram_last_query: Instant::now(),
-            vk_instance,
+            profiled_passes: [
+                ("Raytracing", 0.0),
+                ("Taa", 0.0),
+                ("Blit", 0.0),
+                ("UI", 0.0),
+            ],
+            vram_stats: VramStats::new(context),
+            vram: (f64::NAN, f64::NAN),
             delta_time: 0.0,
         })
     }
 
-    pub const fn update(&mut self, delta_time: f32) {
+    pub fn update(&mut self, delta_time: f32) {
         self.delta_time = delta_time;
-    }
-
-    pub fn prepare(&mut self) -> anyhow::Result<()> {
-        self.update_vram_stats()
+        self.vram = self.vram_stats.vram();
     }
 
     pub fn resolve_queries(&mut self, encoder: &mut CommandEncoder) {
@@ -83,6 +49,8 @@ impl DebugUI {
 
     pub fn build(&self, ui: &Ui, speed: &mut f32) {
         let delta_time = self.delta_time;
+        let (usage, budget) = self.vram;
+
         ui.window("Debug")
             .position([8.0, 8.0], Condition::FirstUseEver)
             .flags(
@@ -156,7 +124,6 @@ impl DebugUI {
                 ui.separator();
 
                 ui.text("VRAM usage:");
-                let (usage, budget) = self.vram_stats;
                 let max_width = 340.0;
                 let bar_height = 30.0;
                 let filled_width = (max_width * (usage as f32 / budget as f32)).max(10.0);
@@ -192,40 +159,6 @@ impl DebugUI {
                 });
                 ui.slider("Speeeed", speed, 0.0, 500.0);
             });
-    }
-
-    fn update_vram_stats(&mut self) -> anyhow::Result<()> {
-        if self.vram_last_query.elapsed() < VRAM_QUERY_INTERVAL {
-            return Ok(());
-        }
-        self.vram_last_query = Instant::now();
-
-        let mut memory_budget_properties = PhysicalDeviceMemoryBudgetPropertiesEXT::default();
-        let mut memory_properties =
-            PhysicalDeviceMemoryProperties2::default().push_next(&mut memory_budget_properties);
-
-        unsafe {
-            self.vk_instance.get_physical_device_memory_properties2(
-                self.vk_physical_device,
-                &mut memory_properties,
-            );
-        };
-
-        self.vram_stats = memory_properties
-            .memory_properties
-            .memory_heaps
-            .iter()
-            .enumerate()
-            .find(|(_, heap)| heap.flags.contains(MemoryHeapFlags::DEVICE_LOCAL))
-            .map(|(i, _)| {
-                (
-                    memory_budget_properties.heap_usage[i],
-                    memory_budget_properties.heap_budget[i],
-                )
-            })
-            .ok_or_else(|| anyhow!("No device local memory heap found"))?;
-
-        Ok(())
     }
 
     pub fn end_frame(&mut self, context: &RenderContext) -> anyhow::Result<()> {

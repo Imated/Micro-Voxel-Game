@@ -24,6 +24,7 @@ mod ecs;
 mod physics;
 mod rendering;
 mod util;
+pub mod vram;
 mod world;
 
 #[derive(Default)]

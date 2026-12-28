@@ -1,7 +1,7 @@
 use wgpu::{
-    BindGroup, BindGroupLayout, BindingResource, FilterMode, LoadOp, LoadOpDontCare, Operations,
+    BindGroupLayout, BindingResource, FilterMode, LoadOp, LoadOpDontCare, Operations,
     RenderPassColorAttachment, RenderPassDescriptor, RenderPipeline, Sampler, SamplerDescriptor,
-    ShaderStages, StoreOp, TextureFormat,
+    ShaderStages, StoreOp, TextureFormat, TextureView,
 };
 use wgpu_profiler::GpuProfiler;
 
@@ -10,7 +10,6 @@ use crate::rendering::{
     context::RenderContext,
     display::Frame,
     pipeline::HotReloadPipeline,
-    render_texture::RenderTexture,
 };
 
 pub struct Blitter {
@@ -18,15 +17,10 @@ pub struct Blitter {
     pipeline: HotReloadPipeline<RenderPipeline>,
     sampler: Sampler,
     bind_group_layout: BindGroupLayout,
-    bind_group: BindGroup,
 }
 
 impl Blitter {
-    pub fn new(
-        context: RenderContext,
-        source: &RenderTexture,
-        surface_format: TextureFormat,
-    ) -> anyhow::Result<Self> {
+    pub fn new(context: RenderContext, surface_format: TextureFormat) -> anyhow::Result<Self> {
         let bind_group_layout = layout(
             &context,
             "Blit",
@@ -41,16 +35,6 @@ impl Blitter {
             ..Default::default()
         });
 
-        let bind_group = group(
-            &context,
-            "Blit",
-            &bind_group_layout,
-            [
-                BindingResource::TextureView(&source.output_view),
-                BindingResource::Sampler(&sampler),
-            ],
-        );
-
         let pipeline =
             HotReloadPipeline::new(&context, "blit", &[&bind_group_layout], surface_format)?;
 
@@ -59,23 +43,20 @@ impl Blitter {
             pipeline,
             sampler,
             bind_group_layout,
-            bind_group,
         })
     }
 
-    pub fn resize(&mut self, source: &RenderTexture) {
-        self.bind_group = group(
+    pub fn blit(&self, frame: &mut Frame, profiler: &GpuProfiler, source: &TextureView) {
+        let bind_group = group(
             &self.context,
             "Blit",
             &self.bind_group_layout,
             [
-                BindingResource::TextureView(&source.output_view),
+                BindingResource::TextureView(&source),
                 BindingResource::Sampler(&self.sampler),
             ],
         );
-    }
 
-    pub fn blit(&self, frame: &mut Frame, profiler: &GpuProfiler) -> anyhow::Result<()> {
         let mut render_pass = frame.encoder.begin_render_pass(&RenderPassDescriptor {
             label: Some("Blit Pass"),
             color_attachments: &[Some(RenderPassColorAttachment {
@@ -95,10 +76,8 @@ impl Blitter {
 
         let mut render_pass = profiler.scope("Blit", &mut render_pass);
 
-        render_pass.set_pipeline(&*self.pipeline.acquire()?);
-        render_pass.set_bind_group(0, &self.bind_group, &[]);
+        render_pass.set_pipeline(&self.pipeline.acquire());
+        render_pass.set_bind_group(0, &bind_group, &[]);
         render_pass.draw(0..3, 0..1);
-
-        Ok(())
     }
 }

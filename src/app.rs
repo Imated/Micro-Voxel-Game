@@ -130,7 +130,6 @@ impl App {
         let Some(mut frame) = self.renderer.begin_frame() else {
             return Ok(());
         };
-        self.debug_ui.prepare()?;
         let debug_ui = &self.debug_ui;
         let speed = &mut self.speed;
         self.renderer

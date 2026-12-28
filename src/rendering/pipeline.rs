@@ -174,10 +174,10 @@ impl<P: Pipeline + Send + Sync + 'static> HotReloadPipeline<P> {
         })
     }
 
-    pub fn acquire(&self) -> anyhow::Result<MutexGuard<'_, P>> {
+    pub fn acquire(&self) -> MutexGuard<'_, P> {
         self.inner
             .lock()
-            .map_err(|_| anyhow::anyhow!("Mutex was poisoned! :despair:"))
+            .expect("Failed to acquire hot reloaded pipeline.")
     }
 }
 
