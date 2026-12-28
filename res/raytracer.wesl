@@ -4,6 +4,8 @@ import package::ray::{aspect, base_uv, camera_ray, jittered_uv, project_local};
 import package::trace::trace_ray;
 import package::pbr::{sky, voxel_color};
 import package::volume::march_volumes;
+import package::types::LodParams;
+import lygia::generative::random::random2;
 
 @compute @workgroup_size(8, 8)
 fn main(@builtin(global_invocation_id) id: vec3u) {
@@ -16,7 +18,15 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
     let base_uv = base_uv(vec2f(id.xy), size);
     let aspect = aspect(size);
     let ray = camera_ray(uv, aspect);
-    let info = trace_ray(ray);
+
+    let lod_params = LodParams(
+            2.0 * tan(radians(camera.fov) * 0.5) / f32(size.y),
+            0.0,
+            0.2,
+            random2(vec2f(id.xy) + camera.jitter),
+            0u,
+        );
+    let info = trace_ray(ray, lod_params);
 
     var color: vec4f;
     var mv = vec2f(10.0);
@@ -29,7 +39,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
         );
 
     if info.t != INFINITY {
-        color = voxel_color(info);
+        color = voxel_color(info, lod_params);
         local = transpose(prev_rot) * (info.hit_point - camera.prev_transform.position.xyz);
     } else {
         color = sky(ray);

@@ -19,6 +19,7 @@ struct HitInfo {
     front_face: bool,
     voxel: vec3<i32>,
     voxel_index: u32,
+    lod: u32,
 }
 
 struct Transform {
@@ -60,4 +61,12 @@ struct Lighting {
     sun_color: vec4<f32>,
     sky_color: vec4<f32>,
     sun_direction: vec4<f32>,
+}
+
+struct LodParams {
+    pixel_angle: f32,
+    t_offset: f32,
+    bias: f32,
+    noise: f32,
+    min_lod: u32,
 }

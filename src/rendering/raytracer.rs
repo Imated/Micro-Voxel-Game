@@ -59,8 +59,8 @@ impl Raytracer {
             pipeline,
             bind_group_layout,
             bind_group,
-            motion_vectors,
             output,
+            motion_vectors,
         })
     }
 

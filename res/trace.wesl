@@ -1,4 +1,4 @@
-import package::types::{Dda, HitInfo, Ray};
+import package::types::{Dda, HitInfo, LodParams, Ray};
 import package::constants::{BRICK_SIZE, CHUNK_SIZE, INFINITY, WORLD_SIZE, WORLD_VOXELS};
 import package::bindings::{brick_pool, chunks};
 import package::world::{
@@ -10,6 +10,7 @@ import package::world::{
     grid_offset
 };
 import package::ray::ray_aabb;
+import package::lod::select_lod;
 
 fn dda_begin(
     ray: Ray,
@@ -45,8 +46,8 @@ fn dda_step(dda: Dda, ray: Ray, t_delta: vec3<f32>) -> Dda {
         );
 }
 
-fn trace_ray(ray: Ray) -> HitInfo {
-    let miss = HitInfo(vec3<f32>(0.0), vec3<f32>(0.0), INFINITY, false, vec3<i32>(0), 0);
+fn trace_ray(ray: Ray, lod_params: LodParams) -> HitInfo {
+    let miss = HitInfo(vec3<f32>(0.0), vec3<f32>(0.0), INFINITY, false, vec3<i32>(0), 0, 0);
     let offset = grid_offset();
     let world_min = -offset;
     let world_max = vec3<f32>(WORLD_VOXELS) - offset;
@@ -61,7 +62,6 @@ fn trace_ray(ray: Ray) -> HitInfo {
 
     let chunk_t_delta = abs(ray.inv_dir) * f32(CHUNK_SIZE * BRICK_SIZE);
     let brick_t_delta = abs(ray.inv_dir) * f32(BRICK_SIZE);
-    let voxel_t_delta = abs(ray.inv_dir);
 
     let grid_ray = Ray(ray.origin + offset, ray.direction, ray.inv_dir, ray.step);
     var chunk = dda_begin(
@@ -90,11 +90,23 @@ fn trace_ray(ray: Ray) -> HitInfo {
                 let brick_slot = get_brick_in_chunk(brick.cell, chunk_index);
                 if brick_slot.x != 0u {
                     let brick_index = chunks[chunk_index].brick_indices[brick_slot.y];
-                    let voxel_lo = brick.cell * BRICK_SIZE;
-                    let voxel_hi = voxel_lo + vec3i(BRICK_SIZE);
-                    var voxel = dda_begin(grid_ray, brick.t, 1.0, voxel_lo, voxel_hi, brick.normal);
+                    let lod = select_lod(lod_params, brick.t);
+                    let cells = BRICK_SIZE >> lod;
+                    let cell_size = f32(1 << lod);
+                    let voxel_lo = brick.cell * cells;
+                    let voxel_hi = voxel_lo + vec3i(cells);
+                    let voxel_t_delta = abs(ray.inv_dir) * cell_size;
+                    var voxel = dda_begin(
+                            grid_ray,
+                            brick.t,
+                            cell_size,
+                            voxel_lo,
+                            voxel_hi,
+                            brick.normal,
+                        );
                     loop {
-                        let voxel_bit = get_voxel_in_brick(voxel.cell, brick_index);
+                        let voxel_pos = voxel.cell << vec3u(lod);
+                        let voxel_bit = get_voxel_in_brick(voxel_pos, brick_index, lod);
                         if voxel_bit.x != 0u {
                             let voxel_index = brick_index * 512u + voxel_bit.y;
                             return HitInfo(
@@ -102,8 +114,9 @@ fn trace_ray(ray: Ray) -> HitInfo {
                                     voxel.normal,
                                     voxel.t,
                                     true,
-                                    voxel.cell,
+                                    voxel.cell << vec3u(lod),
                                     voxel_index,
+                                    lod,
                                 );
                         }
 

@@ -61,7 +61,7 @@ fn ray_aabb(box_min: vec3f, box_max: vec3f, ray: Ray) -> HitInfo {
 
     // hit info stuff
     if t == INFINITY {
-        return HitInfo(vec3f(0), vec3f(0), t, false, vec3i(0), 0);
+        return HitInfo(vec3f(0), vec3f(0), t, false, vec3i(0), 0, 0);
     }
 
     let hit_point = ray.origin + ray.direction * t;
@@ -81,5 +81,5 @@ fn ray_aabb(box_min: vec3f, box_max: vec3f, ray: Ray) -> HitInfo {
         normal = -outward_normal;
     }
 
-    return HitInfo(hit_point, normal, t, front_face, vec3i(0), 0);
+    return HitInfo(hit_point, normal, t, front_face, vec3i(0), 0, 0);
 }
